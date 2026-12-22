@@ -4250,7 +4250,34 @@ const _dcNAV=dicteeClick; dicteeClick=function(a,v){
   if(a==='advno'){ const d=Number(v); toast(d>advToday()?`Patience : cette case s’ouvre le ${d} décembre !`:(dkey(now())>=VAC.from?'Fais ta séance du jour : elle ouvre 4 cases !':'Fais ta mission du jour pour ouvrir une case !')); return true; }
   return _dcNAV(a,v); };
 
-const APP_VERSION='v42';
+/* ===== v43 : reprendre une mission interrompue ===== */
+const RS_KEY='trankil-resume';
+let RS=null; try{ RS=JSON.parse(localStorage.getItem(RS_KEY)||'null'); }catch(e){ RS=null; }
+function rsValid(r){ return r && r.play && r.day===dkey(now()) && Array.isArray(r.play.steps) && r.play.idx>0 && r.play.idx<r.play.steps.length-1; }
+function rsSet(r){ RS=r; try{ if(r) localStorage.setItem(RS_KEY, JSON.stringify(r)); else localStorage.removeItem(RS_KEY); }catch(e){} if(S.db) queueWrite('app/resume', r||{none:true}); }
+function rsSave(){ const p=UI.play; if(!p || TEST.on || UI.view==='parent' || !Array.isArray(p.steps) || p.steps.length<6) return;
+  const st=p.steps[p.idx]; if(p.finished || !st || st.stage==='reward'){ if(RS && RS.play && RS.play.subject===p.subject) rsSet(null); return; }
+  if(RS && RS.play && RS.play.startedAt===p.startedAt && RS.play.idx===p.idx) return;
+  try{ const c=JSON.parse(JSON.stringify(p)); c.game=null; rsSet({day:dkey(now()), at:Date.now(), elapsed:Date.now()-(p.startedAt||Date.now()), play:c}); }catch(e){} }
+function rsResume(){ if(!rsValid(RS)) return false; const c=JSON.parse(JSON.stringify(RS.play)); c.game=null; c.startedAt=Date.now()-(RS.elapsed||0);
+  document.body.classList.remove('lab-on'); UI.modal=null; UI.play=c; renderPlay(); window.scrollTo(0,0); return true; }
+const RS_LBL={vacances:'ta séance de vacances', defi:'ta mission', dictee:'ta dictée'};
+function rsBanner(){ if(UI.play || !rsValid(RS)) return ''; const p=RS.play, n=p.steps.length-1, i=Math.min(p.idx+1,n);
+  return `<section class="panel rs-panel"><div class="rs-row"><div class="rs-emo">⏸️</div><div><h2 style="margin:0">Tu t’es arrêtée en plein milieu !</h2><p class="sub" style="margin:4px 0 0">Reprends ${RS_LBL[p.subject]||'ta mission'} là où tu en étais : étape ${i} sur ${n}.</p></div></div>
+   <div class="row" style="margin-top:12px;gap:10px;flex-wrap:wrap"><button class="cta gold" data-a="rsgo">Reprendre</button><button class="cta ghost" data-a="rsdrop">Recommencer à zéro</button></div></section>`; }
+(()=>{ const css=document.createElement('style'); css.textContent=`.rs-panel{background:linear-gradient(120deg,#FFF3D6,#FFE4F1);border:2px solid #F5C66B}.rs-row{display:flex;gap:14px;align-items:center}.rs-emo{font-size:40px}`; document.head.appendChild(css); })();
+const _hvRS=homeView; homeView=function(){ return rsBanner()+_hvRS(); };
+const _rpRS=renderPlay; renderPlay=function(){ const r=_rpRS.apply(this,arguments); try{ rsSave(); }catch(e){} return r; };
+const _ssRS=startSession; startSession=function(subject){ if(rsValid(RS) && RS.play.subject===subject && rsResume()) return; return _ssRS(subject); };
+const _dcRS=dicteeClick; dicteeClick=function(a,v){
+  if(a==='rsgo'){ if(!rsResume()){ rsSet(null); render(); } return true; }
+  if(a==='rsdrop'){ rsSet(null); render(); return true; }
+  if(a==='vacgo' && rsValid(RS) && RS.play.subject==='vacances' && !UI.play){ if(rsResume()) return true; }
+  return _dcRS(a,v); };
+/* si le stockage local a été vidé, on récupère la reprise depuis la base */
+(async()=>{ try{ for(let k=0;k<40 && !S.db;k++) await new Promise(r=>setTimeout(r,250)); if(!S.db || rsValid(RS)) return; const d=await S.db.doc('app/resume').get(); const v=d.exists?d.data():null; if(rsValid(v)){ RS=v; try{ localStorage.setItem(RS_KEY, JSON.stringify(v)); }catch(e){} if(!UI.play && UI.view==='home') render(); } }catch(e){} })();
+
+const APP_VERSION='v43';
 function dbg(kind, data){ try{ if(S.db && !TEST.on){ const doc={kind, ...data, at:new Date().toISOString(), ua:navigator.userAgent.slice(0,180), view:UI.view, play:!!UI.play, version:APP_VERSION}; writeChain=writeChain.then(()=>S.db.doc('debug/'+kind).set(doc)).catch(()=>{}); } }catch(e){} }
 function showFatal(err){ const msg=String(err&&err.message||err); const st=String(err&&err.stack||'').split('\n').slice(0,3).join(' | '); dbg('error',{msg, st}); let box=document.getElementById('fatal'); if(!box){ box=document.createElement('div'); box.id='fatal'; box.style.cssText='position:relative;margin:12px 16px;padding:14px;border-radius:14px;background:#FCE3E7;color:#8C1F33;font:14px/1.4 system-ui;border:2px solid #D6455D'; document.body.prepend(box); } box.textContent='Oups, un bug ('+APP_VERSION+') : '+msg+'. Fais une capture d’écran pour Claude.'; try{ window.scrollTo(0,0); }catch(e){} }
 window.addEventListener('error', e=>showFatal(e.error||e.message));
