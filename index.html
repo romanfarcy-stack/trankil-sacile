@@ -4317,9 +4317,17 @@ function rkSynth(part, setup, cols){ const S=rkSolved(part); const key=c=>Object
   return S.filter(c=>c.p.join()!==home && c.p.join()!==tgt.p.join()).concat([tgt]); }
 const rkRep=(ms,k)=>[].concat(...Array(k).fill(ms));
 const rkInv=ms=>ms.slice().reverse().map(m=>RK_INV[m]);
-function rkChipsBig(moves){ return `<div class="rk-chips">${moves.map((m,i)=>{ const M=RK_MV[m]; const [w,a]=M.lbl.split(' '); return `<span class="rk-chip"><small>${i+1}</small><b>${esc(w)}</b><i>${a}</i></span>`; }).join('')}</div>`; }
+function rkChipsBig(moves){ return `<div class="rk-fchips">${moves.map((m,i)=>{ const M=RK_MV[m]; return `<span class="rk-fchip"><small>${i+1}</small><b>${esc(M.lbl)}</b><em>${esc(M.say)}</em></span>`; }).join('')}</div>`; }
 function rkDo(name,k){ return `<span class="rk-do">${esc(name)}${k>1?` <b>× ${k}</b>`:''}</span>`; }
 const RKS2=['W','G','R'], RKS7=['Y','G','O'];
+const RK_SUM={
+ 1:[['Arête en bas, sous son centre (blanc dessous)','Avant ↻ ↻']],
+ 2:[['Coin en bas au sud-est, blanc à droite','Tourbillon × 1'],['… blanc vers le sol','Tourbillon × 3'],['… blanc vers toi','Tourbillon × 5'],['Coin en haut à sa place mais tordu','× 2 ou × 4']],
+ 3:[['T à l’envers, couleur du dessus à l’est','Sud-est'],['T à l’envers, couleur du dessus à l’ouest','Sud-ouest']],
+ 4:[['Ligne ouest-est','Étoile × 1'],['L au nord-ouest','Étoile × 2'],['Point','Étoile × 1 → L']],
+ 5:[['2 bonnes arêtes au nord et à l’est','Arêtes × 1'],['2 bonnes face à face','× 1 puis recommence']],
+ 6:[['Coin chez lui au sud-est','Manège × 1 ou 2'],['Aucun coin chez lui','Manège × 1 puis regarde']],
+ 7:[['Coin au sud-est, jaune à droite','Tourbillon × 2'],['… jaune vers toi','Tourbillon × 4'],['Coin suivant','Haut ← seulement']]};
 const RK_GUIDE={
  1:()=>({hold:'Blanc en haut. La face qui est devant toi, c’est le SUD.',
    goal:{pic:rkIsoSVG(rkSolved(1), c=>c.p[1]===1 && c.p.filter(v=>v!==0).length===2,{alt:'Croix blanche'}), txt:'Une croix blanche en haut, et chaque branche touche le centre de sa couleur sur le côté.'},
@@ -4374,23 +4382,28 @@ const RK_GUIDE={
 .rk-case .see{font-size:17px;line-height:1.35}.rk-case .see b{color:var(--ink)}
 .rk-case .act{background:#FFF3D6;border-radius:14px;padding:10px 12px;font-size:18px;font-weight:600;line-height:1.35}
 .rk-do{display:inline-block;background:#8468E0;color:#fff;border-radius:12px;padding:3px 10px;font-weight:700;white-space:nowrap}.rk-do b{color:#FFE27A}
-.rk-chips{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
-.rk-chip{display:flex;flex-direction:column;align-items:center;min-width:86px;background:#fff;border:3px solid #8468E0;border-radius:16px;padding:6px 8px 8px;position:relative}
-.rk-chip small{position:absolute;top:-10px;left:-8px;background:#E8457C;color:#fff;border-radius:50%;width:24px;height:24px;display:grid;place-items:center;font-weight:800;font-size:13px}
-.rk-chip b{font-size:18px}.rk-chip i{font-style:normal;font-size:34px;line-height:1.1;color:#6A4FC8;font-weight:800}
+.rk-fchips{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:6px}
+.rk-fchip{position:relative;display:flex;flex-direction:column;gap:2px;background:#fff;border:3px solid #8468E0;border-radius:16px;padding:8px 10px 8px 14px}
+.rk-fchip small{position:absolute;top:-9px;left:-9px;background:#E8457C;color:#fff;border-radius:50%;width:24px;height:24px;display:grid;place-items:center;font-weight:800;font-size:13px}
+.rk-fchip b{font-family:var(--f-display);font-size:21px;color:var(--ink)}.rk-fchip em{font-style:normal;font-size:13px;color:var(--ink-2);line-height:1.25}
+.rk-sum{display:flex;flex-direction:column;gap:8px;margin-top:12px}.rk-sumrow{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--sky);border-radius:14px;padding:8px 12px;font-size:16px;font-weight:600}.rk-sumrow .rk-do{flex-shrink:0}
+.rk-fname{display:flex;align-items:center;gap:8px;margin:14px 0 2px;font-family:var(--f-display);font-weight:700;font-size:19px}
+@media (max-width:640px){.rk-cases2{grid-template-columns:1fr;gap:10px}.rk-case{display:grid;grid-template-columns:118px 1fr;gap:6px 10px;align-items:start;padding:10px}.rk-case .rk-svg{grid-row:span 2;max-width:118px}.rk-case.nopic{grid-template-columns:1fr}.rk-case .see{font-size:15px}.rk-case .act{font-size:15px;padding:8px 10px}.rk-goal .rk-svg{max-width:170px}.rk-hold{font-size:16px}.rk-fchips{grid-template-columns:repeat(2,minmax(0,1fr))}.rk-fchip b{font-size:18px}h1.rk-h1{font-size:24px!important}}
 .rk-rule{background:#FFE4EC;border:2px solid #F7A1BA;border-radius:16px;padding:10px 14px;font-size:17px;font-weight:600;margin-top:8px}
 details.rk-3d summary{cursor:pointer;font-weight:700;font-size:17px;padding:6px 0}
 @media (max-width:560px){.rk-goal{grid-template-columns:1fr}}`; document.head.appendChild(css); })();
 const _rkSVold=rkStepView;
-rkStepView=function(){ const u=rkUI(); const st=RK_STEPS[u.step]; const d=rkData(); if(!u.C) rkReset(); const G=RK_GUIDE[st.n](); const name=f=>st.f.length>1?f.name:st.f[0].name;
-  return `<section class="panel rk-top"><div class="row between"><button class="cta small ghost" data-a="rkmap">← Toutes les étapes</button><span class="pill">Étape ${st.n} sur 7 · ${st.part===1?'⚪ blanc en haut':'🟡 jaune en haut'}</span></div>
-    <h1 style="font-size:30px;margin-top:10px">${st.emo} ${esc(st.title)}</h1><div class="rk-hold">🖐️ ${esc(G.hold)}</div></section>
-   <section class="panel"><h2>🎯 Le but</h2><div class="rk-goal"><div>${G.goal.pic}</div><p class="q-sub" style="font-size:19px">${esc(G.goal.txt)}</p></div></section>
-   <section class="panel"><h2>🔍 Ce que tu vois → ✋ ce que tu fais</h2><div class="rk-cases2">${G.cases.map((c,i)=>`<div class="rk-case">${c.pic||''}<div class="see"><b>Cas ${i+1}.</b> ${esc(c.see)}</div><div class="act">👉 ${c.act}</div></div>`).join('')}</div>
+rkStepView=function(){ const u=rkUI(); const st=RK_STEPS[u.step]; const d=rkData(); if(!u.C) rkReset(); const G=RK_GUIDE[st.n]();
+  return `<section class="panel rk-top"><div class="row between" style="flex-wrap:wrap;gap:8px"><button class="cta small ghost" data-a="rkmap">← Toutes les étapes</button><span class="pill">Étape ${st.n} sur 7 · ${st.part===1?'⚪ blanc en haut':'🟡 jaune en haut'}</span></div>
+    <h1 class="rk-h1" style="font-size:30px;margin-top:10px">${st.emo} ${esc(st.title)}</h1><div class="rk-hold">🖐️ ${esc(G.hold)}</div></section>
+   <section class="panel"><h2>📜 En résumé</h2>${st.f.map(f=>`<div class="rk-fname">🎵 ${esc(f.name)}</div>${rkChipsBig(f.moves)}`).join('')}
+    <div class="rk-sum">${(RK_SUM[st.n]||[]).map(([a,b])=>`<div class="rk-sumrow"><span>${esc(a)}</span><span class="rk-do">${esc(b)}</span></div>`).join('')}</div>
+    <p class="note" style="margin-top:10px">Le cube ne pivote jamais pendant une formule : la face SUD reste devant toi.</p></section>
+   <section class="panel"><h2>🔍 Les explications</h2><div class="rk-goal" style="margin-top:8px"><div>${G.goal.pic}</div><p class="q-sub" style="font-size:18px"><b>🎯 Le but :</b> ${esc(G.goal.txt)}</p></div>
+    <div class="rk-cases2" style="margin-top:14px">${G.cases.map((c,i)=>`<div class="rk-case ${c.pic?'':'nopic'}">${c.pic||''}<div class="see"><b>Cas ${i+1}.</b> ${esc(c.see)}</div><div class="act">👉 ${c.act}</div></div>`).join('')}</div>
     ${(G.rules||[]).map(r=>`<div class="rk-rule">⚠️ ${esc(r)}</div>`).join('')}</section>
-   ${st.f.map(f=>`<section class="panel"><h2>📜 La formule : ${esc(f.name)}</h2><p class="sub">Lis les flèches dans l’ordre, une par une. Le cube ne pivote pas pendant la formule.</p>${rkChipsBig(f.moves)}</section>`).join('')}
    <section class="panel"><details class="rk-3d"><summary>🎬 Voir le cube bouger (si tu veux)</summary>${st.f.length>1?`<div class="parent-tabs">${st.f.map((f,i)=>`<button class="ptab" aria-selected="${(u.fi||0)===i}" data-a="rkfi" data-v="${i}">${esc(f.name)}</button>`).join('')}</div>`:''}${rkPlayer()}</details></section>
-   <section class="panel" style="text-align:center">${d.done[st.n]?`<p class="disp" style="font-size:20px;color:var(--good)">✓ Étape réussie en vrai !</p>`:`<p class="q-sub">Tu as réussi cette étape avec ton vrai cube ?</p>`}<div class="row" style="justify-content:center;margin-top:10px">${d.done[st.n]?'':`<button class="cta gold" data-a="rkok">J’ai réussi en vrai ! ⭐</button>`}${st.n<7?`<button class="cta small ghost" data-a="rkstep" data-v="${u.step+1}">Étape suivante ${ic('arrow')}</button>`:''}</div></section>`; };
+   <section class="panel" style="text-align:center">${d.done[st.n]?`<p class="disp" style="font-size:20px;color:var(--good)">✓ Étape réussie en vrai !</p>`:`<p class="q-sub">Tu as réussi cette étape avec ton vrai cube ?</p>`}<div class="row" style="justify-content:center;margin-top:10px;flex-wrap:wrap;gap:8px">${d.done[st.n]?'':`<button class="cta gold" data-a="rkok">J’ai réussi en vrai ! ⭐</button>`}${st.n<7?`<button class="cta small ghost" data-a="rkstep" data-v="${u.step+1}">Étape suivante ${ic('arrow')}</button>`:''}</div></section>`; };
 RK_QUIZ.push(
  ['Coin blanc en bas au sud-est, son blanc regarde à droite : combien de Tourbillons ?','1',['3','5','2']],
  ['Coin blanc en bas au sud-est, son blanc regarde le sol : combien de Tourbillons ?','3',['1','5','4']],
@@ -4400,7 +4413,11 @@ RK_QUIZ.push(
  ['Étape 7 : entre deux coins, qu’est-ce que tu tournes ?','Seulement le Haut',['Tout le cube','Le Bas','La face avant']],
  ['Étoile jaune : tu as un point. Que fais-tu ?','L’Étoile, puis je regarde le L',['Rien','Le Tourbillon','Je tourne le cube']]);
 
-const APP_VERSION='v44';
+/* ===== v45 : affichage téléphone ===== */
+(()=>{ const css=document.createElement('style'); css.textContent=`html,body{overflow-x:hidden}
+@media (max-width:540px){.play-top{gap:6px;padding:10px}.play-top>.stage-lbl{display:none}.play-top .progress{flex:1;min-width:24px}.play-top .buddy-m{width:36px;height:36px}.play-top .step-count small{display:none}.play-top .icon-btn{width:40px;height:40px;flex:none}}`; document.head.appendChild(css); })();
+
+const APP_VERSION='v45';
 function dbg(kind, data){ try{ if(S.db && !TEST.on){ const doc={kind, ...data, at:new Date().toISOString(), ua:navigator.userAgent.slice(0,180), view:UI.view, play:!!UI.play, version:APP_VERSION}; writeChain=writeChain.then(()=>S.db.doc('debug/'+kind).set(doc)).catch(()=>{}); } }catch(e){} }
 function showFatal(err){ const msg=String(err&&err.message||err); const st=String(err&&err.stack||'').split('\n').slice(0,3).join(' | '); dbg('error',{msg, st}); let box=document.getElementById('fatal'); if(!box){ box=document.createElement('div'); box.id='fatal'; box.style.cssText='position:relative;margin:12px 16px;padding:14px;border-radius:14px;background:#FCE3E7;color:#8C1F33;font:14px/1.4 system-ui;border:2px solid #D6455D'; document.body.prepend(box); } box.textContent='Oups, un bug ('+APP_VERSION+') : '+msg+'. Fais une capture d’écran pour Claude.'; try{ window.scrollTo(0,0); }catch(e){} }
 window.addEventListener('error', e=>showFatal(e.error||e.message));
