@@ -4277,7 +4277,130 @@ const _dcRS=dicteeClick; dicteeClick=function(a,v){
 /* si le stockage local a été vidé, on récupère la reprise depuis la base */
 (async()=>{ try{ for(let k=0;k<40 && !S.db;k++) await new Promise(r=>setTimeout(r,250)); if(!S.db || rsValid(RS)) return; const d=await S.db.doc('app/resume').get(); const v=d.exists?d.data():null; if(rsValid(v)){ RS=v; try{ localStorage.setItem(RS_KEY, JSON.stringify(v)); }catch(e){} if(!UI.play && UI.view==='home') render(); } }catch(e){} })();
 
-const APP_VERSION='v43';
+/* ===== v44 : Rubik's Cube, fiches illustrées par cas (dessins à plat, formules en grand) ===== */
+const RKC_NAME={W:'blanc',Y:'jaune',G:'vert',B:'bleu',R:'rouge',O:'orange'};
+const RK_GREY='#DCD6EA';
+/* dessin isométrique : dessus, face sud (devant), face est (droite) */
+function rkIsoSVG(C, show, o={}){ const s=o.s||30, cx=120, cy=108;
+  const P=(x,y,z)=>[cx+(x-z)*0.866*s, cy-y*s+(x+z)*0.5*s].map(v=>v.toFixed(1)).join(',');
+  const at={}; C.forEach(c=>at[c.p.join()]=c);
+  const col=(p,k)=>{ const c=at[p.join()]; if(!c||!c.st[k]) return RK_GREY; const isC=p.filter(v=>v!==0).length===1; return (isC||show(c))?RKC_COL2(c.st[k]):RK_GREY; };
+  const e=0.06, poly=(pts,fill,extra='')=>`<polygon points="${pts.join(' ')}" fill="${fill}" stroke="#2A2540" stroke-width="1.2" stroke-linejoin="round" ${extra}/>`;
+  let out=`<polygon points="${[P(-1.5,1.5,-1.5),P(1.5,1.5,-1.5),P(1.5,1.5,1.5),P(1.5,-1.5,1.5),P(-1.5,-1.5,1.5),P(-1.5,1.5,1.5)].join(' ')}" fill="#2A2540"/>`;
+  for(let x=-1;x<=1;x++) for(let z=-1;z<=1;z++) out+=poly([P(x-.5+e,1.5,z-.5+e),P(x+.5-e,1.5,z-.5+e),P(x+.5-e,1.5,z+.5-e),P(x-.5+e,1.5,z+.5-e)], col([x,1,z],'0,1,0'));
+  for(let x=-1;x<=1;x++) for(let y=-1;y<=1;y++) out+=poly([P(x-.5+e,y+.5-e,1.5),P(x+.5-e,y+.5-e,1.5),P(x+.5-e,y-.5+e,1.5),P(x-.5+e,y-.5+e,1.5)], col([x,y,1],'0,0,1'));
+  for(let z=-1;z<=1;z++) for(let y=-1;y<=1;y++) out+=poly([P(1.5,y+.5-e,z+.5-e),P(1.5,y+.5-e,z-.5+e),P(1.5,y-.5+e,z-.5+e),P(1.5,y-.5+e,z+.5-e)], col([1,y,z],'1,0,0'));
+  if(o.ring){ const [x,y,z]=o.ring; const [rx,ry]=P(x*1.22,y*1.22,z*1.22).split(','); out+=`<circle cx="${rx}" cy="${ry}" r="${s*0.8}" fill="none" stroke="#E8457C" stroke-width="4" stroke-dasharray="6 4"/>`; }
+  const lab=(t,xy,anchor)=>{ const [a,b]=xy.split(','); return `<text x="${a}" y="${b}" font-size="13" font-weight="700" fill="#5E5480" text-anchor="${anchor}" font-family="Fredoka,system-ui">${t}</text>`; };
+  const [sx,sy]=P(0,-1.5,1.5).split(',').map(Number), [ex,ey]=P(1.5,-1.5,0).split(',').map(Number);
+  out+=lab('⬇ SUD (devant toi)',`${sx-10},${sy+26}`,'middle')+lab('EST ⬇',`${ex+14},${ey+26}`,'middle');
+  return `<svg viewBox="0 0 240 250" class="rk-svg" role="img" aria-label="${esc(o.alt||'Cube')}">${out}</svg>`; }
+function RKC_COL2(k){ return RK_COL[k]||RK_GREY; }
+/* vue de dessus : la face du haut + les bords des 4 côtés, avec le centre de chaque côté */
+function rkTopSVG(t){ const s=34, o=60, C=k=>k?RK_COL[k]:RK_GREY; let out='';
+  const sq=(x,y,w,h,f)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="5" fill="${f}" stroke="#2A2540" stroke-width="2"/>`;
+  out+=`<rect x="${o-6}" y="${o-6}" width="${3*s+12}" height="${3*s+12}" rx="10" fill="#2A2540"/>`;
+  t.g.forEach((k,i)=>{ out+=sq(o+(i%3)*s+2, o+Math.floor(i/3)*s+2, s-4, s-4, C(k)); });
+  const st=14;
+  (t.n||[]).forEach((k,i)=>{ out+=sq(o+i*s+2, o-6-st-3, s-4, st, C(k)); }); (t.s||[]).forEach((k,i)=>{ out+=sq(o+i*s+2, o+3*s+9, s-4, st, C(k)); });
+  (t.o||[]).forEach((k,i)=>{ out+=sq(o-6-st-3, o+i*s+2, st, s-4, C(k)); }); (t.e||[]).forEach((k,i)=>{ out+=sq(o+3*s+9, o+i*s+2, st, s-4, C(k)); });
+  if(t.c){ const cc=(x,y,k)=>`<circle cx="${x}" cy="${y}" r="7" fill="${C(k)}" stroke="#2A2540" stroke-width="2"/>`; const m=o+1.5*s;
+    if(t.c.n) out+=cc(m, o-6-st-16, t.c.n); if(t.c.s) out+=cc(m, o+3*s+st+22, t.c.s); if(t.c.o) out+=cc(o-6-st-16, m, t.c.o); if(t.c.e) out+=cc(o+3*s+st+22, m, t.c.e); }
+  const L=(txt,x,y)=>`<text x="${x}" y="${y}" font-size="12" font-weight="700" fill="#5E5480" text-anchor="middle" font-family="Fredoka,system-ui">${txt}</text>`, m=o+1.5*s;
+  const W=3*s+2*o; out+=L('NORD',m,12)+L('SUD',m,W-4)+`<text x="12" y="${m}" font-size="12" font-weight="700" fill="#5E5480" text-anchor="middle" font-family="Fredoka,system-ui" transform="rotate(-90 12 ${m})">OUEST</text><text x="${W-10}" y="${m}" font-size="12" font-weight="700" fill="#5E5480" text-anchor="middle" font-family="Fredoka,system-ui" transform="rotate(90 ${W-10} ${m})">EST</text>`;
+  if(t.mark) Object.entries(t.mark).forEach(([pos,txt])=>{ const xy={NO:[o,o],NE:[o+3*s,o],SE:[o+3*s,o+3*s],SO:[o,o+3*s]}[pos]; out+=`<circle cx="${xy[0]}" cy="${xy[1]}" r="12" fill="#2FAE6B" stroke="#fff" stroke-width="2"/><text x="${xy[0]}" y="${xy[1]+5}" font-size="14" font-weight="800" fill="#fff" text-anchor="middle">${txt}</text>`; });
+  if(t.arrow) out+=`<text x="${m}" y="${m+8}" font-size="26" text-anchor="middle">${t.arrow}</text>`;
+  return `<svg viewBox="0 0 ${3*s+2*o} ${3*s+2*o}" class="rk-svg rk-topv" role="img" aria-label="Vue de dessus">${out}</svg>`; }
+/* fabrique un cube « réaliste » : tout est rangé, sauf une pièce que l'on montre ailleurs */
+function rkSynth(part, setup, cols){ const S=rkSolved(part); const key=c=>Object.values(c.st).slice().sort().join(); const want=cols.slice().sort().join();
+  const home=S.find(c=>key(c)===want).p.join(); const M=rkSolved(part); setup.forEach(m=>rkApply(M,m)); const tgt=M.find(c=>key(c)===want); tgt.t=true;
+  return S.filter(c=>c.p.join()!==home && c.p.join()!==tgt.p.join()).concat([tgt]); }
+const rkRep=(ms,k)=>[].concat(...Array(k).fill(ms));
+const rkInv=ms=>ms.slice().reverse().map(m=>RK_INV[m]);
+function rkChipsBig(moves){ return `<div class="rk-chips">${moves.map((m,i)=>{ const M=RK_MV[m]; const [w,a]=M.lbl.split(' '); return `<span class="rk-chip"><small>${i+1}</small><b>${esc(w)}</b><i>${a}</i></span>`; }).join('')}</div>`; }
+function rkDo(name,k){ return `<span class="rk-do">${esc(name)}${k>1?` <b>× ${k}</b>`:''}</span>`; }
+const RKS2=['W','G','R'], RKS7=['Y','G','O'];
+const RK_GUIDE={
+ 1:()=>({hold:'Blanc en haut. La face qui est devant toi, c’est le SUD.',
+   goal:{pic:rkIsoSVG(rkSolved(1), c=>c.p[1]===1 && c.p.filter(v=>v!==0).length===2,{alt:'Croix blanche'}), txt:'Une croix blanche en haut, et chaque branche touche le centre de sa couleur sur le côté.'},
+   cases:[{pic:rkIsoSVG(rkSynth(1,['F','F'],['W','G']), c=>c.t||(c.p[1]===1&&c.p.filter(v=>v!==0).length===2&&!c.t)), see:'L’arête est en bas, juste sous le centre de sa couleur (vert sous vert). Son blanc regarde le sol.', act:'Avant ↻ ↻ : elle monte à sa place.'},
+          {see:'L’arête est en bas, mais pas sous le bon centre.', act:'Tourne seulement le Bas (← ou →) jusqu’à ce qu’elle soit sous son centre. Puis Avant ↻ ↻.'},
+          {see:'L’arête est en haut, mais pas au bon endroit (ou le blanc est sur le côté).', act:'Mets-la devant toi et fais Avant ↻ ↻ pour la faire descendre. Puis recommence comme au-dessus.'}]}),
+ 2:()=>({hold:'Blanc toujours en haut. Le coin à ranger doit être EN BAS, au SUD-EST (devant toi, à droite).',
+   goal:{pic:rkIsoSVG(rkSolved(1), c=>c.p[1]===1,{alt:'Face blanche'}), txt:'Toute la face blanche, et la première rangée de chaque côté de la bonne couleur.'},
+   cases:[{pic:rkIsoSVG(rkSynth(1,rkInv(rkRep(TOURB,1)),RKS2), c=>c.t||c.p[1]===1,{ring:[1,-1,1]}), see:'Coin en bas au sud-est. Son blanc regarde vers la DROITE (est).', act:rkDo('Le Tourbillon',1)},
+          {pic:rkIsoSVG(rkSynth(1,rkInv(rkRep(TOURB,3)),RKS2), c=>c.t||c.p[1]===1,{ring:[1,-1,1]}), see:'Coin en bas au sud-est. Son blanc regarde le SOL (on ne le voit pas).', act:rkDo('Le Tourbillon',3)},
+          {pic:rkIsoSVG(rkSynth(1,rkInv(rkRep(TOURB,5)),RKS2), c=>c.t||c.p[1]===1,{ring:[1,-1,1]}), see:'Coin en bas au sud-est. Son blanc regarde vers TOI (sud).', act:rkDo('Le Tourbillon',5)},
+          {pic:rkIsoSVG(rkSynth(1,rkInv(rkRep(TOURB,2)),RKS2), c=>c.t||c.p[1]===1,{ring:[1,1,1]}), see:'Le coin est déjà en haut à sa place, mais tordu : son blanc regarde à DROITE.', act:rkDo('Le Tourbillon',2)},
+          {pic:rkIsoSVG(rkSynth(1,rkInv(rkRep(TOURB,4)),RKS2), c=>c.t||c.p[1]===1,{ring:[1,1,1]}), see:'Le coin est déjà en haut à sa place, mais tordu : son blanc regarde vers TOI.', act:rkDo('Le Tourbillon',4)},
+          {see:'Le coin est en haut, mais au MAUVAIS endroit.', act:`Mets-le au sud-est en haut, fais ${rkDo('Le Tourbillon',1)} : il descend. Puis tourne le Bas pour l’amener sous sa place et regarde les cas du dessus.`}],
+   rules:['Pour amener un coin sous sa place : tourne seulement le Bas (← ou →), jamais le Haut.','Ses 2 autres couleurs te disent où il va : entre les 2 centres de ces couleurs.']}),
+ 3:()=>({hold:'On a retourné le cube : JAUNE en haut, blanc en bas.',
+   goal:{pic:rkIsoSVG(rkSolved(2), c=>c.p[1]<=0,{alt:'Deux couronnes'}), txt:'Les 2 rangées du bas sont toutes finies sur chaque côté.'},
+   cases:[{pic:rkIsoSVG(rkSynth(2,rkInv(RK_STEPS[2].f[0].moves),['G','O']), c=>c.t||c.p[1]<=0), see:'Une arête du haut sans jaune forme un T à l’envers avec son centre (vert sur vert). Sa couleur du dessus (orange) a son centre à l’EST.', act:`${rkDo('Vers le sud-est',1)} (formule ci-dessous)`},
+          {pic:rkIsoSVG(rkSynth(2,rkInv(RK_STEPS[2].f[1].moves),['G','R']), c=>c.t||c.p[1]<=0), see:'Même T à l’envers, mais la couleur du dessus (rouge) a son centre à l’OUEST.', act:`${rkDo('Vers le sud-ouest',1)} (formule ci-dessous)`},
+          {see:'Pas de T ? Tourne seulement le Haut (← ou →) jusqu’à ce que la couleur de devant de l’arête touche son centre.', act:'Puis choisis sud-est ou sud-ouest.'},
+          {see:'Plus d’arête sans jaune en haut, mais une arête est coincée au milieu, à l’envers ou au mauvais endroit.', act:`Mets-la au sud-est (devant, à droite) et fais ${rkDo('Vers le sud-est',1)} avec n’importe quelle arête du haut : elle remonte. Puis range-la normalement.`}]}),
+ 4:()=>({hold:'Jaune en haut. Ne regarde que les 4 branches jaunes du dessus : les coins, on s’en fiche pour l’instant (en gris).',
+   goal:{pic:rkTopSVG({g:[0,'Y',0,'Y','Y','Y',0,'Y',0]}), txt:'Une étoile (une croix) jaune sur le dessus.'},
+   cases:[{pic:rkTopSVG({g:[0,0,0,0,'Y',0,0,0,0]}), see:'Un POINT : seulement le centre est jaune.', act:`${rkDo('L’Étoile',1)}, tu obtiens un L. Puis regarde le cas du L.`},
+          {pic:rkTopSVG({g:[0,'Y',0,'Y','Y',0,0,0,0]}), see:'Un L : les 2 branches vers le NORD et l’OUEST (en haut à gauche). Si ton L est ailleurs, tourne le Haut pour le mettre comme ça.', act:`${rkDo('L’Étoile',1)}, tu obtiens une ligne. Puis encore ${rkDo('L’Étoile',1)}.`},
+          {pic:rkTopSVG({g:[0,0,0,'Y','Y','Y',0,0,0]}), see:'Une LIGNE de l’ouest à l’est (couchée, de gauche à droite). Si elle va du nord au sud, tourne le Haut une fois.', act:rkDo('L’Étoile',1)}],
+   rules:['Le L doit être exactement au nord-ouest, la ligne exactement couchée : sinon la formule ne marche pas.']}),
+ 5:()=>({hold:'Jaune en haut. Regarde la couleur des 4 arêtes du haut sur les côtés, et le centre juste en dessous.',
+   goal:{pic:rkTopSVG({g:[0,'Y',0,'Y','Y','Y',0,'Y',0], n:[0,'B',0], e:[0,'O',0], s:[0,'G',0], o:[0,'R',0], c:{n:'B',e:'O',s:'G',o:'R'}}), txt:'Chaque arête du haut a la même couleur que le centre de son côté.'},
+   cases:[{pic:rkTopSVG({g:[0,'Y',0,'Y','Y','Y',0,'Y',0], n:[0,'B',0], e:[0,'O',0], s:[0,'R',0], o:[0,'G',0], c:{n:'B',e:'O',s:'G',o:'R'}, mark:{NE:'✓'}}), see:'2 arêtes bonnes, côte à côte. Tourne le Haut pour en avoir 2 bonnes, puis fais pivoter tout le cube (jaune toujours en haut) pour qu’elles soient au NORD et à l’EST.', act:rkDo('Les arêtes',1)},
+          {pic:rkTopSVG({g:[0,'Y',0,'Y','Y','Y',0,'Y',0], n:[0,'B',0], e:[0,'R',0], s:[0,'G',0], o:[0,'O',0], c:{n:'B',e:'O',s:'G',o:'R'}}), see:'2 arêtes bonnes, mais face à face (nord et sud).', act:`${rkDo('Les arêtes',1)}, puis recommence depuis le début de l’étape.`}],
+   rules:['On a le droit de faire pivoter le cube ENTRE deux formules, jamais PENDANT.']}),
+ 6:()=>({hold:'Jaune en haut. Un coin est « chez lui » quand ses 3 couleurs sont celles des 3 centres autour de lui, même s’il est tordu.',
+   goal:{pic:rkTopSVG({g:['R','Y','Y','Y','Y','Y','Y','Y','G'], n:['Y','B','B'], e:['O','O','Y'], s:['G','G','O'], o:['B','R','R'], c:{n:'B',e:'O',s:'G',o:'R'}, mark:{NO:'✓',NE:'✓',SE:'✓',SO:'✓'}}), txt:'Les 4 coins chez eux. Ils peuvent encore être tordus : c’est l’étape 7 qui les tourne.'},
+   cases:[{pic:rkTopSVG({g:[0,'Y',0,'Y','Y','Y',0,'Y','Y'], n:[0,'B',0], e:[0,'O','O'], s:[0,'G','G'], o:[0,'R',0], c:{n:'B',e:'O',s:'G',o:'R'}, mark:{SE:'✓'}}), see:'UN coin est chez lui. Fais pivoter tout le cube pour qu’il soit au SUD-EST.', act:`${rkDo('Le Manège',1)}, regarde, et refais-le si besoin (1 ou 2 fois).`},
+          {see:'AUCUN coin n’est chez lui.', act:`${rkDo('Le Manège',1)} n’importe où : maintenant il y en a un. Puis cas du dessus.`}]}),
+ 7:()=>({hold:'Jaune en haut. À cette étape, tu NE FAIS JAMAIS PIVOTER le cube : la face sud reste devant toi jusqu’au bout.',
+   goal:{pic:rkIsoSVG(rkSolved(2), ()=>true,{alt:'Cube fini'}), txt:'Tous les coins tournés : le cube est fini !'},
+   cases:[{pic:rkIsoSVG(rkSynth(2,rkInv(rkRep(TOURB,2)),RKS7), ()=>true,{ring:[1,1,1]}), see:'Le coin du sud-est en haut est tordu : son jaune regarde à DROITE (est).', act:rkDo('Le Tourbillon',2)},
+          {pic:rkIsoSVG(rkSynth(2,rkInv(rkRep(TOURB,4)),RKS7), ()=>true,{ring:[1,1,1]}), see:'Le coin du sud-est en haut est tordu : son jaune regarde vers TOI (sud).', act:rkDo('Le Tourbillon',4)},
+          {pic:(()=>{ const C=rkSolved(2); rkRep(TOURB,2).forEach(m=>rkApply(C,m)); return rkIsoSVG(C,()=>true,{alt:'Le bas a l’air cassé'}); })(), see:'😱 Après tes Tourbillons, le bas a l’air tout cassé ?', act:'C’est NORMAL. Ne touche à rien d’autre, il se répare tout seul à la fin.'},
+          {pic:rkTopSVG({g:['Y','Y','G','Y','Y','Y','Y','Y','Y'], arrow:'⬅', mark:{SE:'✓'}}), see:'Ce coin est bien jaune en haut. Un autre coin est encore tordu ?', act:'Tourne SEULEMENT le Haut ← (1, 2 ou 3 fois) jusqu’à ce que le coin tordu arrive au sud-est. Puis Tourbillons comme au-dessus.'},
+          {see:'Tous les coins sont jaunes en haut, mais les côtés du haut ne sont pas alignés.', act:'Tourne le Haut (← ou →) jusqu’à ce que tout soit aligné. 🏆 BRAVO !'}],
+   rules:['On ne fait pivoter que le HAUT entre deux coins. Jamais tout le cube, jamais le bas.','Toujours finir les Tourbillons d’un coin (2 ou 4) avant de tourner le Haut.']}),
+};
+(()=>{ const css=document.createElement('style'); css.textContent=`
+.rk-svg{width:100%;max-width:250px;height:auto;display:block;margin:0 auto}.rk-topv{max-width:230px}
+.rk-goal{display:grid;grid-template-columns:minmax(160px,230px) 1fr;gap:16px;align-items:center}
+.rk-hold{background:#EEF6FF;border:2px solid #BFDCFF;border-radius:16px;padding:10px 14px;font-size:18px;font-weight:600;margin-top:10px}
+.rk-cases2{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+.rk-case{background:#fff;border:2px solid var(--line);border-radius:20px;padding:14px;display:flex;flex-direction:column;gap:8px}
+.rk-case .see{font-size:17px;line-height:1.35}.rk-case .see b{color:var(--ink)}
+.rk-case .act{background:#FFF3D6;border-radius:14px;padding:10px 12px;font-size:18px;font-weight:600;line-height:1.35}
+.rk-do{display:inline-block;background:#8468E0;color:#fff;border-radius:12px;padding:3px 10px;font-weight:700;white-space:nowrap}.rk-do b{color:#FFE27A}
+.rk-chips{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
+.rk-chip{display:flex;flex-direction:column;align-items:center;min-width:86px;background:#fff;border:3px solid #8468E0;border-radius:16px;padding:6px 8px 8px;position:relative}
+.rk-chip small{position:absolute;top:-10px;left:-8px;background:#E8457C;color:#fff;border-radius:50%;width:24px;height:24px;display:grid;place-items:center;font-weight:800;font-size:13px}
+.rk-chip b{font-size:18px}.rk-chip i{font-style:normal;font-size:34px;line-height:1.1;color:#6A4FC8;font-weight:800}
+.rk-rule{background:#FFE4EC;border:2px solid #F7A1BA;border-radius:16px;padding:10px 14px;font-size:17px;font-weight:600;margin-top:8px}
+details.rk-3d summary{cursor:pointer;font-weight:700;font-size:17px;padding:6px 0}
+@media (max-width:560px){.rk-goal{grid-template-columns:1fr}}`; document.head.appendChild(css); })();
+const _rkSVold=rkStepView;
+rkStepView=function(){ const u=rkUI(); const st=RK_STEPS[u.step]; const d=rkData(); if(!u.C) rkReset(); const G=RK_GUIDE[st.n](); const name=f=>st.f.length>1?f.name:st.f[0].name;
+  return `<section class="panel rk-top"><div class="row between"><button class="cta small ghost" data-a="rkmap">← Toutes les étapes</button><span class="pill">Étape ${st.n} sur 7 · ${st.part===1?'⚪ blanc en haut':'🟡 jaune en haut'}</span></div>
+    <h1 style="font-size:30px;margin-top:10px">${st.emo} ${esc(st.title)}</h1><div class="rk-hold">🖐️ ${esc(G.hold)}</div></section>
+   <section class="panel"><h2>🎯 Le but</h2><div class="rk-goal"><div>${G.goal.pic}</div><p class="q-sub" style="font-size:19px">${esc(G.goal.txt)}</p></div></section>
+   <section class="panel"><h2>🔍 Ce que tu vois → ✋ ce que tu fais</h2><div class="rk-cases2">${G.cases.map((c,i)=>`<div class="rk-case">${c.pic||''}<div class="see"><b>Cas ${i+1}.</b> ${esc(c.see)}</div><div class="act">👉 ${c.act}</div></div>`).join('')}</div>
+    ${(G.rules||[]).map(r=>`<div class="rk-rule">⚠️ ${esc(r)}</div>`).join('')}</section>
+   ${st.f.map(f=>`<section class="panel"><h2>📜 La formule : ${esc(f.name)}</h2><p class="sub">Lis les flèches dans l’ordre, une par une. Le cube ne pivote pas pendant la formule.</p>${rkChipsBig(f.moves)}</section>`).join('')}
+   <section class="panel"><details class="rk-3d"><summary>🎬 Voir le cube bouger (si tu veux)</summary>${st.f.length>1?`<div class="parent-tabs">${st.f.map((f,i)=>`<button class="ptab" aria-selected="${(u.fi||0)===i}" data-a="rkfi" data-v="${i}">${esc(f.name)}</button>`).join('')}</div>`:''}${rkPlayer()}</details></section>
+   <section class="panel" style="text-align:center">${d.done[st.n]?`<p class="disp" style="font-size:20px;color:var(--good)">✓ Étape réussie en vrai !</p>`:`<p class="q-sub">Tu as réussi cette étape avec ton vrai cube ?</p>`}<div class="row" style="justify-content:center;margin-top:10px">${d.done[st.n]?'':`<button class="cta gold" data-a="rkok">J’ai réussi en vrai ! ⭐</button>`}${st.n<7?`<button class="cta small ghost" data-a="rkstep" data-v="${u.step+1}">Étape suivante ${ic('arrow')}</button>`:''}</div></section>`; };
+RK_QUIZ.push(
+ ['Coin blanc en bas au sud-est, son blanc regarde à droite : combien de Tourbillons ?','1',['3','5','2']],
+ ['Coin blanc en bas au sud-est, son blanc regarde le sol : combien de Tourbillons ?','3',['1','5','4']],
+ ['Coin blanc en bas au sud-est, son blanc regarde vers toi : combien de Tourbillons ?','5',['1','3','2']],
+ ['Étape 7 : le jaune du coin regarde à droite. Combien de Tourbillons ?','2',['4','1','3']],
+ ['Étape 7 : le jaune du coin regarde vers toi. Combien de Tourbillons ?','4',['2','1','5']],
+ ['Étape 7 : entre deux coins, qu’est-ce que tu tournes ?','Seulement le Haut',['Tout le cube','Le Bas','La face avant']],
+ ['Étoile jaune : tu as un point. Que fais-tu ?','L’Étoile, puis je regarde le L',['Rien','Le Tourbillon','Je tourne le cube']]);
+
+const APP_VERSION='v44';
 function dbg(kind, data){ try{ if(S.db && !TEST.on){ const doc={kind, ...data, at:new Date().toISOString(), ua:navigator.userAgent.slice(0,180), view:UI.view, play:!!UI.play, version:APP_VERSION}; writeChain=writeChain.then(()=>S.db.doc('debug/'+kind).set(doc)).catch(()=>{}); } }catch(e){} }
 function showFatal(err){ const msg=String(err&&err.message||err); const st=String(err&&err.stack||'').split('\n').slice(0,3).join(' | '); dbg('error',{msg, st}); let box=document.getElementById('fatal'); if(!box){ box=document.createElement('div'); box.id='fatal'; box.style.cssText='position:relative;margin:12px 16px;padding:14px;border-radius:14px;background:#FCE3E7;color:#8C1F33;font:14px/1.4 system-ui;border:2px solid #D6455D'; document.body.prepend(box); } box.textContent='Oups, un bug ('+APP_VERSION+') : '+msg+'. Fais une capture d’écran pour Claude.'; try{ window.scrollTo(0,0); }catch(e){} }
 window.addEventListener('error', e=>showFatal(e.error||e.message));
