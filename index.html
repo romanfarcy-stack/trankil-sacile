@@ -70,7 +70,7 @@
      +'<input id="tk-p" type="password" autocomplete="current-password" placeholder="Mot de passe">'
      +'<button id="tk-in">Se connecter</button><button class="l" id="tk-up">Créer le compte famille</button><div class="m" id="tk-m"></div></div>';
     document.body.appendChild(d);
-    var m=function(t){ document.getElementById('tk-m').textContent=t; };
+    var m=function(t){ var e=document.getElementById('tk-m'); if(e) e.textContent=t; };
     var vals=function(){ return {email:document.getElementById('tk-e').value.trim(), password:document.getElementById('tk-p').value}; };
     document.getElementById('tk-in').onclick=async function(){ m('…'); var r=await sb.auth.signInWithPassword(vals()); if(r.error) m(r.error.message==='Email not confirmed'?'Confirme d’abord ton e-mail (lien reçu), puis reconnecte-toi.':'Connexion impossible : '+r.error.message); else m(''); };
     document.getElementById('tk-up').onclick=async function(){ var v=vals(); if(v.password.length<8){ m('Mot de passe : 8 caractères minimum.'); return; } m('…'); var r=await sb.auth.signUp(v); if(r.error) m('Création impossible : '+r.error.message); else if(!r.data.session) m('Compte créé. Ouvre le lien reçu par e-mail, puis reviens ici et clique « Se connecter ».'); };
@@ -4231,7 +4231,26 @@ const _dcRK=dicteeClick; dicteeClick=function(a,v){ if(!a||!a.startsWith('rk')) 
 .rk-home{display:flex;gap:14px;align-items:center;flex-wrap:wrap;background:linear-gradient(120deg,#FFF6D6,#E3F1FF)}.rk-mini{width:120px;height:120px;display:grid;place-items:center}.rk-hero .rk-mini{width:140px;height:140px}
 .rk-time{font-family:var(--f-display);font-size:64px;font-weight:700;font-variant-numeric:tabular-nums;margin:10px 0}`; document.head.appendChild(css); })();
 
-const APP_VERSION='v41';
+/* ===== v42 : barre du bas toujours visible + calendrier de l'Avent prolongé ===== */
+(()=>{ const css=document.createElement('style'); css.textContent=`body>.tabs{z-index:80}.play{padding-bottom:96px}.play.lab-mode{padding-bottom:110px}`; document.head.appendChild(css); })();
+function navTabsOut(){ try{ const t=$app.querySelector('.tabs'); if(t){ document.querySelectorAll('body>.tabs').forEach(x=>x.remove()); document.body.appendChild(t); } const b=document.querySelector('body>.tabs'); if(b) b.hidden=false; }catch(e){} }
+const _renderNAV=render; render=function(){ const r=_renderNAV.apply(this,arguments); navTabsOut(); return r; };
+const _setLayerNAV=setLayer; setLayer=function(html,key){ const r=_setLayerNAV(html,key); const b=document.querySelector('body>.tabs'); if(b) b.hidden=false; return r; };
+function navLeavePlay(){ if(!UI.play) return; try{ labFullscreen(false); }catch(e){} document.body.classList.remove('lab-on');
+  try{ if(gameTimer){clearInterval(gameTimer);gameTimer=null;} }catch(e){} try{ if(catchTimer){clearInterval(catchTimer);catchTimer=null;} }catch(e){}
+  UI.modal=null; saveProfile(); UI.play=null; renderPlay(); }
+/* Avent : prolongé pendant les vacances, chaque séance de vacances ouvre jusqu'à 4 cases */
+function advPhase(){ const d=now(), k=dkey(d); if(d.getFullYear()===ADV_Y){ if(d.getMonth()===10) return d.getDate()>=20?'before':'off'; if(d.getMonth()===11) return 'on'; } if(k<=VAC.to && k>=`${ADV_Y}-12-01`) return 'on'; return 'off'; }
+function advToday(){ const d=now(), k=dkey(d); if(d.getFullYear()===ADV_Y&&d.getMonth()===11) return Math.min(24,d.getDate()); if(k<=VAC.to && k>`${ADV_Y}-12-31`) return 24; return 0; }
+function advAllow(){ const by={}; Object.values(S.sessions||{}).forEach(s=>{ if(s && s.subject!=='labo' && s.date>=`${ADV_Y}-12-01` && s.date<=VAC.to) by[s.date]=(by[s.date]||0)+1; });
+  let a=0; Object.entries(by).forEach(([d,n])=>{ a+=1; const g=parseKey(d).getDay(); if(g===0||g===6) a+=Math.min(2,n-1); if(d>=VAC.from) a+=3; }); return a; }
+const _advPanelNAV=advPanel; advPanel=function(){ return _advPanelNAV().replace(/data-a="noop"(\s+data-v="\d+")/g,'data-a="advno"$1'); };
+const _dcNAV=dicteeClick; dicteeClick=function(a,v){
+  if(a==='go' && UI.play){ navLeavePlay(); return false; }
+  if(a==='advno'){ const d=Number(v); toast(d>advToday()?`Patience : cette case s’ouvre le ${d} décembre !`:(dkey(now())>=VAC.from?'Fais ta séance du jour : elle ouvre 4 cases !':'Fais ta mission du jour pour ouvrir une case !')); return true; }
+  return _dcNAV(a,v); };
+
+const APP_VERSION='v42';
 function dbg(kind, data){ try{ if(S.db && !TEST.on){ const doc={kind, ...data, at:new Date().toISOString(), ua:navigator.userAgent.slice(0,180), view:UI.view, play:!!UI.play, version:APP_VERSION}; writeChain=writeChain.then(()=>S.db.doc('debug/'+kind).set(doc)).catch(()=>{}); } }catch(e){} }
 function showFatal(err){ const msg=String(err&&err.message||err); const st=String(err&&err.stack||'').split('\n').slice(0,3).join(' | '); dbg('error',{msg, st}); let box=document.getElementById('fatal'); if(!box){ box=document.createElement('div'); box.id='fatal'; box.style.cssText='position:relative;margin:12px 16px;padding:14px;border-radius:14px;background:#FCE3E7;color:#8C1F33;font:14px/1.4 system-ui;border:2px solid #D6455D'; document.body.prepend(box); } box.textContent='Oups, un bug ('+APP_VERSION+') : '+msg+'. Fais une capture d’écran pour Claude.'; try{ window.scrollTo(0,0); }catch(e){} }
 window.addEventListener('error', e=>showFatal(e.error||e.message));
