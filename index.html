@@ -4321,13 +4321,14 @@ function rkChipsBig(moves){ return `<div class="rk-fchips">${moves.map((m,i)=>{ 
 function rkDo(name,k){ return `<span class="rk-do">${esc(name)}${k>1?` <b>× ${k}</b>`:''}</span>`; }
 const RKS2=['W','G','R'], RKS7=['Y','G','O'];
 const RK_SUM={
- 1:[['Arête en bas, sous son centre (blanc dessous)','Avant ↻ ↻']],
- 2:[['Coin en bas au sud-est, blanc à droite','Tourbillon × 1'],['… blanc vers le sol','Tourbillon × 3'],['… blanc vers toi','Tourbillon × 5'],['Coin en haut à sa place mais tordu','× 2 ou × 4']],
- 3:[['T à l’envers, couleur du dessus à l’est','Sud-est'],['T à l’envers, couleur du dessus à l’ouest','Sud-ouest']],
- 4:[['Ligne ouest-est','Étoile × 1'],['L au nord-ouest','Étoile × 2'],['Point','Étoile × 1 → L']],
- 5:[['2 bonnes arêtes au nord et à l’est','Arêtes × 1'],['2 bonnes face à face','× 1 puis recommence']],
- 6:[['Coin chez lui au sud-est','Manège × 1 ou 2'],['Aucun coin chez lui','Manège × 1 puis regarde']],
- 7:[['Coin au sud-est, jaune à droite','Tourbillon × 2'],['… jaune vers toi','Tourbillon × 4'],['Coin suivant','Haut ← seulement']]};
+ 1:{pre:'Amène l’arête en bas, sous le centre de sa couleur (blanc vers le sol), puis :', f:[['','F','F']]},
+ 2:{pre:'Le coin en bas au sud-est, puis « Le Tourbillon » :', f:[['',...TOURB]], how:'Blanc à droite : 1 fois · blanc vers le sol : 3 fois · blanc vers toi : 5 fois', warn:'Coin coincé en haut au mauvais endroit : mets-le au sud-est, fais le Tourbillon une fois pour le faire descendre.'},
+ 3:{pre:'Un T à l’envers sur la face sud, puis :', f:[['Vers le sud-est',...RK_STEPS[2].f[0].moves],['Vers le sud-ouest',...RK_STEPS[2].f[1].moves]], warn:'Arête coincée : amène-la au sud-est du milieu, fais la formule sud-est une fois.'},
+ 4:{pre:'Ne regarde que les branches jaunes du dessus, puis :', f:[['',...RK_STEPS[3].f[0].moves]], how:'Point : fais-la · L : branches vers le nord et l’ouest · Ligne : de l’ouest à l’est'},
+ 5:{pre:'Les 2 bonnes arêtes au nord et à l’est, puis :', f:[['',...RK_STEPS[4].f[0].moves]], warn:'Si elles sont face à face : fais-la une fois et recommence.'},
+ 6:{pre:'Le coin déjà à sa place au sud-est (aucun ? n’importe où), puis :', f:[['',...RK_STEPS[5].f[0].moves]], how:'Répète jusqu’à ce que les 4 coins soient chez eux, même tordus.'},
+ 7:{pre:'Le coin à tordre au sud-est, puis « Le Tourbillon » :', f:[['',...TOURB]], how:'Jaune à droite : 2 fois · jaune vers toi : 4 fois', warn:'Entre deux coins : Haut ← seulement, jamais tout le cube. Le bas a l’air cassé ? Normal, il se répare tout seul !'}};
+function rkLine(ms){ const out=[]; ms.forEach(m=>{ const l=RK_MV[m].lbl, last=out[out.length-1]; if(last&&last.m===m){ last.n++; } else out.push({m,l,n:1}); }); return out.map(o=>{ const [w,a]=o.l.split(' '); return `<span class="rk-mv">${esc(w)} <b>${a.repeat(o.n)}</b></span>`; }).join('<span class="rk-sep"> · </span>'); }
 const RK_GUIDE={
  1:()=>({hold:'Blanc en haut. La face qui est devant toi, c’est le SUD.',
    goal:{pic:rkIsoSVG(rkSolved(1), c=>c.p[1]===1 && c.p.filter(v=>v!==0).length===2,{alt:'Croix blanche'}), txt:'Une croix blanche en haut, et chaque branche touche le centre de sa couleur sur le côté.'},
@@ -4390,16 +4391,15 @@ const RK_GUIDE={
 .rk-fname{display:flex;align-items:center;gap:8px;margin:14px 0 2px;font-family:var(--f-display);font-weight:700;font-size:19px}
 @media (max-width:640px){.rk-cases2{grid-template-columns:1fr;gap:10px}.rk-case{display:grid;grid-template-columns:118px 1fr;gap:6px 10px;align-items:start;padding:10px}.rk-case .rk-svg{grid-row:span 2;max-width:118px}.rk-case.nopic{grid-template-columns:1fr}.rk-case .see{font-size:15px}.rk-case .act{font-size:15px;padding:8px 10px}.rk-goal .rk-svg{max-width:170px}.rk-hold{font-size:16px}.rk-fchips{grid-template-columns:repeat(2,minmax(0,1fr))}.rk-fchip b{font-size:18px}h1.rk-h1{font-size:24px!important}}
 .rk-rule{background:#FFE4EC;border:2px solid #F7A1BA;border-radius:16px;padding:10px 14px;font-size:17px;font-weight:600;margin-top:8px}
+.rk-sumbox h2{font-size:24px}.rk-pre{font-size:19px;margin:10px 0 4px}.rk-fn{font-weight:700;font-size:18px;margin:12px 0 0;color:var(--blue-d)}.rk-line{font-family:var(--f-display);font-size:24px;font-weight:600;line-height:1.7;margin:4px 0;color:var(--ink)}.rk-mv{white-space:nowrap}.rk-mv b{color:#6A4FC8;font-size:1.15em}.rk-sep{color:var(--ink-3)}.rk-how{font-size:17px;font-weight:600;background:var(--sky);border-radius:12px;padding:8px 12px;margin-top:10px}.rk-wl{font-size:17px;margin-top:10px;background:#FFF0E0;border-radius:12px;padding:8px 12px}@media (max-width:540px){.rk-line{font-size:20px}.rk-pre{font-size:17px}}
 details.rk-3d summary{cursor:pointer;font-weight:700;font-size:17px;padding:6px 0}
 @media (max-width:560px){.rk-goal{grid-template-columns:1fr}}`; document.head.appendChild(css); })();
 const _rkSVold=rkStepView;
 rkStepView=function(){ const u=rkUI(); const st=RK_STEPS[u.step]; const d=rkData(); if(!u.C) rkReset(); const G=RK_GUIDE[st.n]();
   return `<section class="panel rk-top"><div class="row between" style="flex-wrap:wrap;gap:8px"><button class="cta small ghost" data-a="rkmap">← Toutes les étapes</button><span class="pill">Étape ${st.n} sur 7 · ${st.part===1?'⚪ blanc en haut':'🟡 jaune en haut'}</span></div>
-    <h1 class="rk-h1" style="font-size:30px;margin-top:10px">${st.emo} ${esc(st.title)}</h1><div class="rk-hold">🖐️ ${esc(G.hold)}</div></section>
-   <section class="panel"><h2>📜 En résumé</h2>${st.f.map(f=>`<div class="rk-fname">🎵 ${esc(f.name)}</div>${rkChipsBig(f.moves)}`).join('')}
-    <div class="rk-sum">${(RK_SUM[st.n]||[]).map(([a,b])=>`<div class="rk-sumrow"><span>${esc(a)}</span><span class="rk-do">${esc(b)}</span></div>`).join('')}</div>
-    <p class="note" style="margin-top:10px">Le cube ne pivote jamais pendant une formule : la face SUD reste devant toi.</p></section>
-   <section class="panel"><h2>🔍 Les explications</h2><div class="rk-goal" style="margin-top:8px"><div>${G.goal.pic}</div><p class="q-sub" style="font-size:18px"><b>🎯 Le but :</b> ${esc(G.goal.txt)}</p></div>
+</section>
+   <section class="panel rk-sumbox" style="margin-top:-6px"><h2>${st.emo} Étape ${st.n} : ${esc(st.title)}</h2>${(()=>{ const S=RK_SUM[st.n]; return `<p class="rk-pre">${esc(S.pre)}</p>${S.f.map(([n,...ms])=>`${n?`<p class="rk-fn">${esc(n)} :</p>`:''}<p class="rk-line">${rkLine(ms)}</p>`).join('')}${S.how?`<p class="rk-how">${esc(S.how)}</p>`:''}${S.warn?`<p class="rk-wl">⚠️ ${esc(S.warn)}</p>`:''}`; })()}</section>
+   <section class="panel"><h2>🔍 Les explications</h2><div class="rk-hold">🖐️ ${esc(G.hold)}</div><div class="rk-goal" style="margin-top:8px"><div>${G.goal.pic}</div><p class="q-sub" style="font-size:18px"><b>🎯 Le but :</b> ${esc(G.goal.txt)}</p></div>
     <div class="rk-cases2" style="margin-top:14px">${G.cases.map((c,i)=>`<div class="rk-case ${c.pic?'':'nopic'}">${c.pic||''}<div class="see"><b>Cas ${i+1}.</b> ${esc(c.see)}</div><div class="act">👉 ${c.act}</div></div>`).join('')}</div>
     ${(G.rules||[]).map(r=>`<div class="rk-rule">⚠️ ${esc(r)}</div>`).join('')}</section>
    <section class="panel"><details class="rk-3d"><summary>🎬 Voir le cube bouger (si tu veux)</summary>${st.f.length>1?`<div class="parent-tabs">${st.f.map((f,i)=>`<button class="ptab" aria-selected="${(u.fi||0)===i}" data-a="rkfi" data-v="${i}">${esc(f.name)}</button>`).join('')}</div>`:''}${rkPlayer()}</details></section>
