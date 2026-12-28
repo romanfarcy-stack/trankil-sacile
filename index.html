@@ -49,6 +49,7 @@
   };
 
   var assets={
+    download:async function(id){ await ready; var r=await sb.storage.from('assets').download(uid+'/'+id+'.jpg'); if(r.error) throw err(r.error); return r.data; },
     upload:async function(blob,o){ await ready; var id=Date.now().toString(36)+Math.random().toString(36).slice(2,8);
       var p=uid+'/'+id+'.jpg'; var r=await sb.storage.from('assets').upload(p,blob,{contentType:(o&&o.type)||blob.type||'image/jpeg'}); if(r.error) throw err(r.error);
       var u=await sb.storage.from('assets').createSignedUrl(p,3600*24*7); return {id:id, url:u.data&&u.data.signedUrl}; }
@@ -3357,7 +3358,7 @@ function lpPanel(){ const u=lpUI(); const N=esc(S.profile.childName||'Élise');
     <label><input type="checkbox" id="lp-interro" ${u.interro?'checked':''}> ⭐ Interro prévue</label>${u.interro?`<input type="date" id="lp-idate" value="${esc(u.idate)}" style="max-width:200px">`:''}</div>
    ${u.err?`<div class="feedback ko"><div>${esc(u.err)}</div></div>`:''}
    <div class="row" style="margin-top:12px"><button class="cta" data-a="lpsend" ${u.files.length&&!u.busy?'':'disabled'}>${u.busy?esc(u.busy):`Envoyer à Claude (${u.files.length} page${u.files.length>1?'s':''})`}</button></div>
-   ${pending.length?`<div class="lg-q"><b>En attente de Claude (${pending.length})</b><ul class="lg-items">${pending.map(x=>`<li><span>${LG_EMO[x.mat]||'📚'} ${esc(x.mat)} · ${esc(x.rub||'')} · leçon du ${fmtD(x.date)} · ${x.photos.length} page${x.photos.length>1?'s':''}${x.interro?` · ⭐ interro le ${fmtD(x.idate)}`:''}${x.devoirs?' · 📌 devoirs':''}</span><span class="chip work">En attente</span></li>`).join('')}</ul><p class="note">Pour la faire traiter tout de suite, écris « traite les leçons » à Claude dans une session du projet App CE2.</p></div>`:''}
+   ${pending.length?`<div class="lg-q"><b>En attente de Claude (${pending.length})</b><ul class="lg-items">${pending.map(x=>`<li><span>${LG_EMO[x.mat]||'📚'} ${esc(x.mat)} · ${esc(x.rub||'')} · leçon du ${fmtD(x.date)} · ${x.photos.length} page${x.photos.length>1?'s':''}${x.interro?` · ⭐ interro le ${fmtD(x.idate)}`:''}${x.devoirs?' · 📌 devoirs':''}</span>${lpGenBtn(x)}</li>`).join('')}</ul><p class="note">Touche « Créer la leçon » : Claude lit les photos et prépare la révision (environ 1 minute). Elle est ajoutée tout de suite aux révisions.</p></div>`:''}
    ${done.length?`<div class="lg-q"><b>Dernières leçons lues par Claude</b><ul class="lg-items">${done.map(x=>`<li><span><b>${esc(x.title||x.mat)}</b> · leçon du ${fmtD(x.date)}${x.report?`<br><span class="note">${esc(x.report)}</span>`:''}</span>${x.conf!=null?`<span class="chip ${x.conf>=95?'good':(x.conf>=85?'mid':'work')}">${x.conf} %</span>`:''}</li>`).join('')}</ul></div>`:''}
   </section>`; }
 async function lpSend(){ const u=lpUI(); if(!u.files.length||!ASSETS) return; if(u.interro&&!u.idate){ u.err='Indique la date de l’interro.'; render(); return; }
@@ -4417,7 +4418,71 @@ RK_QUIZ.push(
 (()=>{ const css=document.createElement('style'); css.textContent=`html,body{overflow-x:hidden}
 @media (max-width:540px){.play-top{gap:6px;padding:10px}.play-top>.stage-lbl{display:none}.play-top .progress{flex:1;min-width:24px}.play-top .buddy-m{width:36px;height:36px}.play-top .step-count small{display:none}.play-top .icon-btn{width:40px;height:40px;flex:none}}`; document.head.appendChild(css); })();
 
-const APP_VERSION='v45';
+/* ===== v46 : plus de mots de la semaine, rattrapage des erreurs, leçons actives chaque jour, « Aujourd'hui » côté parent, leçons photo créées dans l'appli ===== */
+/* ---- combien de mots aujourd'hui ? selon la liste, les mots pas encore acquis, leur longueur et les jours qui restent ---- */
+function wDailyN(){ if(!hasWords()) return 0; const W=WORDS.words; const left=W.filter(w=>!acquired(w)); const eff=left.reduce((a,w)=>a+(w.replace(/[^a-zà-ÿ]/gi,'').length>8?1.5:1),0);
+  const days=Math.max(1, Math.ceil(((WORDS.at||Date.now())+8*864e5-Date.now())/864e5)); if(!left.length) return Math.min(W.length,6);
+  return Math.min(W.length, Math.max(8, Math.min(18, Math.ceil(2*eff/days)+2))); }
+rfFlashN=function(){ return wDailyN(); };
+/* ---- les mots de la dictée fonctionnent aussi dans une séance (vacances, mission) ---- */
+const _dcO29=dicteeClick; dicteeClick=function(a,v){ if(UI.play && P() && P().subject!=='dictee'){ const st=curStep(); if(st && st.stage==='dword' && ['dwk','dwok','dwsay','dwnext','dwcaps'].includes(a)){ const s=P(), sub=s.subject; s.subject='dictee'; try{ return _dcO29(a,v); } finally{ if(UI.play===s) s.subject=sub; } } } return _dcO29(a,v); };
+/* ---- un mot raté revient un peu plus loin, pour le réécrire juste ---- */
+const _dAns29=dAnswer; dAnswer=function(step){ const was=step.answered; _dAns29(step); try{ if(!was && step.answered && !step.ok && !step.retry && UI.play){ const s=P(); let r=s.steps.findIndex((x,i)=>i>s.idx && x.stage==='reward'); if(r<0) r=s.steps.length; const at=Math.min(s.idx+4, r); s.steps.splice(at,0,{stage:'dword', word:step.word, typed:'', retry:true}); } }catch(e){} };
+/* ---- séance des vacances : vrais mots de la semaine + mes leçons actives tous les jours ---- */
+const _bv29=buildVacances; buildVacances=function(){ const s=_bv29(); try{ const st=s.steps;
+  const di=st.findIndex(x=>x.lessonObj && /Ma dictée des vacances/.test(x.lessonObj.title||''));
+  if(hasWords() && di>=0){ const N=wDailyN(); const ws=shuffle(dcPick(N)).map(w=>({stage:'dword', word:w, typed:''})); const rest=st.slice(di+1).filter(x=>x.skill!=='o_dictee'); const ri=rest.findIndex(x=>x.stage==='reward');
+    st[di]={stage:'lesson', lessonObj:L('✏️ Ma dictée des vacances',[`Aujourd’hui : ${N} mots de ta liste (${WORDS.words.filter(acquired).length} déjà acquis sur ${WORDS.words.length}).`,'Un mot raté revient un peu plus tard : tu le réécris juste.','Un mot est acquis quand tu l’as écrit juste 2 fois de suite.'])};
+    st.splice(di+1, st.length-di-1, ...rest.slice(0,ri), ...ws, ...rest.slice(ri)); }
+  const used=new Set(s.focusIds||[]); const F=rfFocusSteps(8); const fs=F.steps.filter(x=>!used.has(x.rfLesson||x.rf));
+  if(fs.length){ const pi=st.findIndex(x=>x.lessonObj && /Bloc 2 réussi/.test(x.lessonObj.title||'')); const at=pi>=0?pi:st.length-1;
+    st.splice(at,0,{stage:'lesson', lessonObj:L('📚 Mes leçons à apprendre',['Quelques questions sur les leçons que papa ou maman ont activées.','Une interro arrive ? On s’entraîne un peu plus.'])}, ...fs);
+    s.focusIds=[...used, ...F.ids.filter(id=>!used.has(id))]; }
+  }catch(e){ console.warn('vac29',e); } return s; };
+/* ---- espace parent : Aujourd'hui ---- */
+function p29Name(k){ if(k.startsWith('lgf_')){ const x=LG.byId[k.slice(4)]; return '📚 '+(x?x.title:'Ma leçon'); } const s=ALL_SKILLS[k]; return s?s.name:k; }
+function p29Subj(s){ return ({vacances:'🎄 Séance des vacances', dictee:'✏️ Dictée', labo:'🧪 Labo', defi:'🏆 Défi', maths:'🔢 Maths', francais:'📖 Français', lecture:'📚 Lecture', anglais:'🇬🇧 Anglais', histoire:'🏛️ Histoire', boutique:'🛍️ Boutique'})[s]||subjName(s); }
+function pToday(){ const t=dkey(now()); const N=esc(S.profile.childName||'Élise'); const ss=Object.values(S.sessions||{}).filter(s=>s&&s.date===t).sort((a,b)=>String(a.createdAt||'').localeCompare(String(b.createdAt||'')));
+  const tot=ss.reduce((a,s)=>a+(s.durationSec||0),0); const col=p=>p>=80?'good':(p>=60?'mid':'work');
+  const live=(UI.play&&UI.play.steps)?UI.play:(typeof rsValid==='function'&&rsValid(RS)?RS.play:null);
+  const wsT=hasWords()?WORDS.words.map(w=>[w,wOf(w)]).filter(([w,s])=>s.last===t):[]; const ko=wsT.filter(([w,s])=>!s.streak), ok=wsT.filter(([w,s])=>s.streak>0);
+  const card=s=>{ const r=Object.entries(s.res||{}).filter(([k,v])=>v&&v.n).sort((a,b)=>(a[1].ok/a[1].n)-(b[1].ok/b[1].n));
+    return `<div class="t29-card"><div class="row between" style="flex-wrap:wrap;gap:6px"><b style="font-size:18px">${p29Subj(s.subject)}</b><span class="chip ${col(s.pct||0)}">${s.ok}/${s.n} · ${s.pct}%</span></div>
+     <p class="note">${s.createdAt?new Date(s.createdAt).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}):''} · ${Math.round((s.durationSec||0)/60)} min</p>
+     ${r.length?`<table class="hist t29"><tbody>${r.map(([k,v])=>{ const p=Math.round(100*v.ok/v.n); return `<tr><td>${esc(p29Name(k))}</td><td style="text-align:right"><span class="chip ${col(p)}">${v.ok}/${v.n}</span></td></tr>`; }).join('')}</tbody></table>`:''}</div>`; };
+  return `<section class="panel"><h2>📅 Aujourd’hui</h2><p class="sub">${ss.length?`${N} a fait ${ss.length} séance${ss.length>1?'s':''} aujourd’hui, ${Math.round(tot/60)} minutes en tout.`:`${N} n’a pas encore fait de séance aujourd’hui.`}</p>
+    ${live?`<div class="t29-live">⏳ Séance en cours : étape ${Math.min(live.idx+1,live.steps.length-1)} sur ${live.steps.length-1}.</div>`:''}
+    <div class="t29-grid">${ss.map(card).join('')}</div></section>
+   ${hasWords()?`<section class="panel"><h2>✏️ Mots de la semaine</h2><p class="sub">${WORDS.words.filter(acquired).length} acquis sur ${WORDS.words.length} (acquis = écrit juste 2 fois de suite). Aujourd’hui, la séance en demande ${wDailyN()}.</p>
+    ${ko.length?`<p style="margin-top:10px"><b>Ratés aujourd’hui</b></p><div class="t29-words">${ko.map(([w,s])=>`<span class="chip work">${esc(w)}${(s.errs||[])[0]?` <small>(écrit « ${esc(s.errs[0])} »)</small>`:''}</span>`).join('')}</div>`:''}
+    ${ok.length?`<p style="margin-top:10px"><b>Réussis aujourd’hui</b></p><div class="t29-words">${ok.map(([w])=>`<span class="chip good">${esc(w)}</span>`).join('')}</div>`:''}</section>`:''}`; }
+(()=>{ const css=document.createElement('style'); css.textContent=`.t29-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px;margin-top:12px}.t29-card{border:2px solid var(--line);border-radius:18px;padding:12px 14px;background:#fff}.t29 td{padding:4px 2px;font-size:15px}.t29-words{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.t29-words small{font-weight:400;opacity:.8}.t29-live{margin-top:10px;background:#FFF3D6;border-radius:12px;padding:8px 12px;font-weight:600}`; document.head.appendChild(css); })();
+const _pv29=parentView; parentView=function(){ let html; if(UI.parentTab==='jour'){ const keep=pSettings; pSettings=pToday; try{ html=_pv29(); } finally{ pSettings=keep; } } else html=_pv29();
+  return html.replace('<div class="parent-tabs" role="tablist">', `<div class="parent-tabs" role="tablist"><button class="ptab" role="tab" aria-selected="${UI.parentTab==='jour'}" data-a="ptab" data-v="jour">📅 Aujourd’hui</button>`); };
+UI.parentTab='jour';
+const _op29=openParent; openParent=function(){ _op29(); if(S.profile.classeUpdated){ UI.parentTab='jour'; render(); } };
+/* ---- leçons en photos : Claude les lit directement dans l'appli ---- */
+const LPG={};
+function lpGenBtn(x){ const g=LPG[x.id]; if(g&&g.busy) return `<span class="chip">✨ ${esc(g.busy)}</span>`; if(!SAMPLE||!ASSETS||!ASSETS.download) return '<span class="chip work">En attente</span>';
+  return `<button class="cta small gold" data-a="lpgen" data-v="${x.id}">✨ Créer la leçon</button>${g&&g.err?`<span class="chip work">${esc(g.err)}</span>`:''}`; }
+async function lpGen(id){ const x=LP.inbox.find(y=>y.id===id); if(!x||(LPG[id]&&LPG[id].busy)) return; const g=LPG[id]={busy:'Je télécharge les photos…'}; render();
+  try{ const imgs=[]; for(const p of x.photos||[]){ const b=await ASSETS.download(p); imgs.push(await toJpeg(b)); }
+    g.busy='Claude lit la leçon…'; render();
+    const tr=await SAMPLE.json(`Voici ${imgs.length>1?imgs.length+' photos':'la photo'} d’une leçon de CE2 (${x.mat}${x.rub?', '+x.rub:''}). ${x.cahier?'L’élève l’a recopiée à la main dans son cahier : recopie EXACTEMENT ce qui est écrit, fautes comprises.':'C’est une feuille imprimée.'} Recopie fidèlement tout le texte de la leçon, dans l’ordre, sans rien inventer (titres, définitions, listes, exemples, dates, schémas décrits en une phrase). Réponds en JSON : {"titre":"titre de la leçon","texte":"tout le texte"}`, {images:imgs, cache:false});
+    const texte=String(tr&&tr.texte||'').trim(); if(texte.split(/\s+/).length<15) throw {code:'thin'};
+    const d=lgDefaults(); const u={mat:x.mat, title:String(tr.titre||'').trim(), text:texte, cahier:!!x.cahier, nq:15, chars:0};
+    g.busy='Claude analyse la leçon…'; render(); const r=await lgCall(lgPromptAnalyze(u),'default',u); lgParseAn(r,u); u.title=u.title||u.an.titre||'Ma leçon';
+    u.prm={diff:d.diff, comp:true, voc:true, dates:!!u.an.dates.length, ortho:x.cahier?'un peu':d.ortho, nq:15};
+    g.busy='Claude prépare les questions…'; render(); const r2=await lgCall(lgPromptGen(u),'complex',u); const c=lgClean(r2); if(lgCount(c)<6) throw {code:'thin'};
+    const les={id:'l'+Date.now().toString(36), title:u.title, mat:x.mat, rub:x.rub||'', cahier:!!x.cahier, at:Date.now(), date:x.date, visible:true, by:'photo', interro:x.interro?x.idate:'', devoirs:!!x.devoirs, params:{...u.prm}, answers:u.an.questions.map(q=>({q:q.question, a:q.options[u.ans[q.id]]})), content:c, texte};
+    lgSave(les); lsSetMeta(les.id,{rev:true, since:dkey(now()), interro:les.interro||''}); rfRegister();
+    x.status='fait'; x.lecon=les.id; const body={...x}; delete body.id; if(S.db) await S.db.doc('inbox/'+id).set(body);
+    delete LPG[id]; toast(`Leçon « ${les.title} » prête et ajoutée aux révisions !`); beep(true);
+  }catch(e){ g.busy=''; g.err=e&&e.code==='no_key'?'Clé Claude pas encore installée':(e&&e.code==='thin'?'Photo illisible, réessaie':'Ça n’a pas marché, réessaie'); console.warn('lpgen',e); }
+  render(); }
+const _dcLP29=dicteeClick; dicteeClick=function(a,v){ if(a==='lpgen'){ lpGen(v); return true; } return _dcLP29(a,v); };
+
+const APP_VERSION='v46';
 function dbg(kind, data){ try{ if(S.db && !TEST.on){ const doc={kind, ...data, at:new Date().toISOString(), ua:navigator.userAgent.slice(0,180), view:UI.view, play:!!UI.play, version:APP_VERSION}; writeChain=writeChain.then(()=>S.db.doc('debug/'+kind).set(doc)).catch(()=>{}); } }catch(e){} }
 function showFatal(err){ const msg=String(err&&err.message||err); const st=String(err&&err.stack||'').split('\n').slice(0,3).join(' | '); dbg('error',{msg, st}); let box=document.getElementById('fatal'); if(!box){ box=document.createElement('div'); box.id='fatal'; box.style.cssText='position:relative;margin:12px 16px;padding:14px;border-radius:14px;background:#FCE3E7;color:#8C1F33;font:14px/1.4 system-ui;border:2px solid #D6455D'; document.body.prepend(box); } box.textContent='Oups, un bug ('+APP_VERSION+') : '+msg+'. Fais une capture d’écran pour Claude.'; try{ window.scrollTo(0,0); }catch(e){} }
 window.addEventListener('error', e=>showFatal(e.error||e.message));
