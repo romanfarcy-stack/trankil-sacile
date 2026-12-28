@@ -4482,7 +4482,48 @@ async function lpGen(id){ const x=LP.inbox.find(y=>y.id===id); if(!x||(LPG[id]&&
   render(); }
 const _dcLP29=dicteeClick; dicteeClick=function(a,v){ if(a==='lpgen'){ lpGen(v); return true; } return _dcLP29(a,v); };
 
-const APP_VERSION='v46';
+/* ===== v47 : bilan du jour pour les parents (note /20, temps, erreurs détaillées, historique) ===== */
+function e30Log(skill, ok, q, given, right, ms){ const s=P(); if(!s) return; s.ans=s.ans||[]; s.ans.push(ms||0); if(ok) return; s.errs=s.errs||[];
+  const T=x=>stripTags(String(x==null?'':x)).replace(/\s+/g,' ').trim().slice(0,160);
+  s.errs.push({k:skill, q:T(q), a:T(given), r:T(right)}); }
+const _rp30=renderPlay; renderPlay=function(){ try{ const st=UI.play&&curStep(); if(st && !st._t0) st._t0=Date.now(); }catch(e){} return _rp30.apply(this,arguments); };
+const _as30=answerStep; answerStep=function(ok, choice){ const step=curStep(); const was=step&&step.answered; _as30(ok, choice);
+  try{ if(step && !was && step.answered && step.q){ const q=step.q; let given=choice, right=q.answer;
+    if(q.type==='dict'||q.mode){ given=Array.isArray(step.typed)?step.typed.join(' '):(step.typed??choice); right=q.target; }
+    let qt=(q.text||'')+(q.sub?' '+q.sub:'');
+    if(q.type==='tap' && Array.isArray(q.words)){ qt+=' « '+q.words.join(' ')+' »'; given=typeof choice==='number'?q.words[choice]:choice; right=(q.answers||[]).map(i=>q.words[i]).join(' '); }
+    else if(typeof choice==='number' && Array.isArray(q.opts)) given=q.opts[choice];
+    if(right==null && Array.isArray(q.answers) && Array.isArray(q.opts)) right=q.answers.map(i=>q.opts[i]).join(', ');
+    if(right==null) right=q.explain||'';
+    e30Log(q.skill, ok, qt, given, right, Date.now()-(step._t0||Date.now())); } }catch(e){} };
+const _da30=dAnswer; dAnswer=function(step){ const was=step.answered; _da30(step); try{ if(!was && step.answered) e30Log('o_mots', step.ok, 'Mot de la semaine : '+step.word, step.typed, step.word, Date.now()-(step._t0||Date.now())); }catch(e){} };
+const _fs30=finishSession; finishSession=function(){ const s=P(); const had=!!(s&&s.finished); const before=new Set(Object.keys(S.sessions||{})); const f=_fs30.apply(this,arguments);
+  try{ if(!had && s){ const id=Object.keys(S.sessions).find(k=>!before.has(k)); if(id){ const x=S.sessions[id]; x.errs=(s.errs||[]).slice(0,60); const a=(s.ans||[]).filter(v=>v>0).sort((p,q)=>p-q); x.medSec=a.length?Math.round(a[Math.floor(a.length/2)]/1000):null; saveSession(id); } } }catch(e){} return f; };
+/* ---- calculs ---- */
+function b30Day(day){ const ss=Object.values(S.sessions||{}).filter(s=>s&&s.date===day); const n=ss.reduce((a,s)=>a+(s.n||0),0), ok=ss.reduce((a,s)=>a+(s.ok||0),0), sec=ss.reduce((a,s)=>a+(s.durationSec||0),0);
+  const med=ss.map(s=>s.medSec).filter(v=>v!=null); return {ss, n, ok, sec, note:n?Math.round(20*ok/n*2)/2:null, med:med.length?Math.round(med.reduce((a,b)=>a+b,0)/med.length):null}; }
+function b30Verdict(d){ const tgt=(S.profile.targetMin||20)*60; const out=[];
+  if(d.note!=null && d.note<12) out.push(['work','Beaucoup d’erreurs : à refaire avec elle']); else if(d.note!=null && d.note<15) out.push(['mid','Correct, quelques points à revoir']); else if(d.note!=null) out.push(['good','Très bien']);
+  if(d.n && d.sec<tgt*0.6) out.push(['work',`Séance trop courte (${Math.round(d.sec/60)} min pour ${Math.round(tgt/60)} prévues)`]);
+  if(d.med!=null && d.med<5) out.push(['work',`Réponses très rapides (${d.med} s par question) : elle va peut-être trop vite`]);
+  return out; }
+/* ---- vue parent : remplace « Aujourd'hui » ---- */
+const _pt30=pToday; pToday=function(){ const t=dkey(now()); const d=b30Day(t); const N=esc(S.profile.childName||'Élise'); const col=p=>p>=16?'good':(p>=12?'mid':'work');
+  const errs=[].concat(...d.ss.map(s=>(s.errs||[]).map(e=>({...e, subj:s.subject})))); const by={}; errs.forEach(e=>{ (by[e.k]=by[e.k]||[]).push(e); });
+  const groups=Object.entries(by).sort((a,b)=>b[1].length-a[1].length);
+  const hist=[...Array(10)].map((_,i)=>{ const x=new Date(now()); x.setDate(x.getDate()-i); return dkey(x); }).map(k=>[k,b30Day(k)]);
+  const old=d.ss.filter(s=>!s.errs).length;
+  const head=`<section class="panel b30"><div class="b30-top"><div class="b30-note ${d.note==null?'':col(d.note)}">${d.note==null?'–':String(d.note).replace('.',',')}<small>/20</small></div>
+    <div><h2 style="margin:0">Bilan du jour de ${N}</h2><p class="sub" style="margin:4px 0 8px">${d.n?`${d.ok} bonnes réponses sur ${d.n} · ${Math.round(d.sec/60)} min de travail · ${d.ss.length} séance${d.ss.length>1?'s':''}${d.med!=null?` · ${d.med} s par question en moyenne`:''}`:'Pas encore de séance aujourd’hui.'}</p>
+    <div class="b30-v">${b30Verdict(d).map(([c,txt])=>`<span class="chip ${c}">${esc(txt)}</span>`).join('')}</div></div></div></section>`;
+  const errHtml=`<section class="panel"><h2>❌ Ses erreurs du jour</h2>${groups.length?groups.map(([k,L])=>`<div class="b30-g"><p class="b30-gt">${esc(p29Name(k))} <span class="chip work">${L.length}</span></p>${L.map(e=>`<div class="b30-e"><div class="b30-q">${esc(e.q)}</div><div class="b30-ar"><span class="b30-ko">✗ ${esc(e.a||'(rien)')}</span><span class="b30-ok">✓ ${esc(e.r)}</span></div></div>`).join('')}</div>`).join(''):`<p class="sub">${d.n?(old?'Le détail des erreurs est enregistré à partir de cette version : il apparaîtra dès sa prochaine séance.':'Aucune erreur aujourd’hui. Bravo !'):'Rien pour l’instant.'}</p>`}</section>`;
+  const histHtml=`<section class="panel"><h2>📈 Les 10 derniers jours</h2><table class="hist b30-h"><thead><tr><th>Jour</th><th>Note</th><th>Temps</th><th>Questions</th></tr></thead><tbody>${hist.map(([k,x])=>{ const dd=parseKey(k); return `<tr><td>${cap(JOURS[dd.getDay()]).slice(0,3)} ${dd.getDate()} ${MOIS[dd.getMonth()]}</td><td>${x.note==null?'<span class="note">–</span>':`<span class="chip ${col(x.note)}">${String(x.note).replace('.',',')}/20</span>`}</td><td>${x.n?Math.round(x.sec/60)+' min':''}</td><td>${x.n?`${x.ok}/${x.n}`:''}</td></tr>`; }).join('')}</tbody></table></section>`;
+  const rest=_pt30().replace(/<section class="panel"><h2>📅 Aujourd’hui<\/h2>/,'<section class="panel"><h2>📅 Le détail des séances</h2>');
+  return head+errHtml+rest+histHtml; };
+(()=>{ const css=document.createElement('style'); css.textContent=`.b30-top{display:flex;gap:18px;align-items:center;flex-wrap:wrap}.b30-note{font-family:var(--f-display);font-size:56px;font-weight:700;line-height:1;padding:14px 18px;border-radius:22px;background:var(--sky);min-width:130px;text-align:center}.b30-note small{font-size:20px;opacity:.7}.b30-note.good{background:#DDF5E7;color:#1E7A48}.b30-note.mid{background:#FFF1CC;color:#8A5A00}.b30-note.work{background:#FFE1E6;color:#B4233F}.b30-v{display:flex;flex-wrap:wrap;gap:6px}.b30-top>div:last-child{flex:1 1 220px;min-width:0}.b30-v .chip{white-space:normal;text-align:left}.b30-e{overflow-wrap:anywhere}
+.b30-g{margin-top:12px}.b30-gt{font-weight:700;font-size:17px;margin:0 0 6px}.b30-e{border:2px solid var(--line);border-radius:14px;padding:8px 12px;margin-bottom:6px;background:#fff}.b30-q{font-size:15px}.b30-ar{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:4px;font-weight:700}.b30-ko{color:#B4233F}.b30-ok{color:#1E7A48}.b30-h td,.b30-h th{padding:6px 4px}`; document.head.appendChild(css); })();
+
+const APP_VERSION='v47';
 function dbg(kind, data){ try{ if(S.db && !TEST.on){ const doc={kind, ...data, at:new Date().toISOString(), ua:navigator.userAgent.slice(0,180), view:UI.view, play:!!UI.play, version:APP_VERSION}; writeChain=writeChain.then(()=>S.db.doc('debug/'+kind).set(doc)).catch(()=>{}); } }catch(e){} }
 function showFatal(err){ const msg=String(err&&err.message||err); const st=String(err&&err.stack||'').split('\n').slice(0,3).join(' | '); dbg('error',{msg, st}); let box=document.getElementById('fatal'); if(!box){ box=document.createElement('div'); box.id='fatal'; box.style.cssText='position:relative;margin:12px 16px;padding:14px;border-radius:14px;background:#FCE3E7;color:#8C1F33;font:14px/1.4 system-ui;border:2px solid #D6455D'; document.body.prepend(box); } box.textContent='Oups, un bug ('+APP_VERSION+') : '+msg+'. Fais une capture d’écran pour Claude.'; try{ window.scrollTo(0,0); }catch(e){} }
 window.addEventListener('error', e=>showFatal(e.error||e.message));
