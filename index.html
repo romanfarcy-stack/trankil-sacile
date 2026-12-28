@@ -4474,7 +4474,7 @@ async function lpGen(id){ const x=LP.inbox.find(y=>y.id===id); if(!x||(LPG[id]&&
     g.busy='Claude analyse la leçon…'; render(); const r=await lgCall(lgPromptAnalyze(u),'default',u); lgParseAn(r,u); u.title=u.title||u.an.titre||'Ma leçon';
     u.prm={diff:d.diff, comp:true, voc:true, dates:!!u.an.dates.length, ortho:x.cahier?'un peu':d.ortho, nq:15};
     g.busy='Claude prépare les questions…'; render(); const r2=await lgCall(lgPromptGen(u),'complex',u); const c=lgClean(r2); if(lgCount(c)<6) throw {code:'thin'};
-    const les={id:'l'+Date.now().toString(36), title:u.title, mat:x.mat, rub:x.rub||'', cahier:!!x.cahier, at:Date.now(), date:x.date, visible:true, by:'photo', interro:x.interro?x.idate:'', devoirs:!!x.devoirs, params:{...u.prm}, answers:u.an.questions.map(q=>({q:q.question, a:q.options[u.ans[q.id]]})), content:c, texte};
+    const les={id:'l'+Date.now().toString(36), title:u.title, mat:x.mat, rub:x.rub||'', cahier:!!x.cahier, at:Date.now(), date:x.date, visible:true, by:'photo', idate:x.interro?x.idate:'', devoirs:!!x.devoirs, params:{...u.prm}, answers:u.an.questions.map(q=>({q:q.question, a:q.options[u.ans[q.id]]})), content:c, texte};
     lgSave(les); lsSetMeta(les.id,{rev:true, since:dkey(now()), interro:les.interro||''}); rfRegister();
     x.status='fait'; x.lecon=les.id; const body={...x}; delete body.id; if(S.db) await S.db.doc('inbox/'+id).set(body);
     delete LPG[id]; toast(`Leçon « ${les.title} » prête et ajoutée aux révisions !`); beep(true);
@@ -4523,7 +4523,33 @@ const _pt30=pToday; pToday=function(){ const t=dkey(now()); const d=b30Day(t); c
 (()=>{ const css=document.createElement('style'); css.textContent=`.b30-top{display:flex;gap:18px;align-items:center;flex-wrap:wrap}.b30-note{font-family:var(--f-display);font-size:56px;font-weight:700;line-height:1;padding:14px 18px;border-radius:22px;background:var(--sky);min-width:130px;text-align:center}.b30-note small{font-size:20px;opacity:.7}.b30-note.good{background:#DDF5E7;color:#1E7A48}.b30-note.mid{background:#FFF1CC;color:#8A5A00}.b30-note.work{background:#FFE1E6;color:#B4233F}.b30-v{display:flex;flex-wrap:wrap;gap:6px}.b30-top>div:last-child{flex:1 1 220px;min-width:0}.b30-v .chip{white-space:normal;text-align:left}.b30-e{overflow-wrap:anywhere}
 .b30-g{margin-top:12px}.b30-gt{font-weight:700;font-size:17px;margin:0 0 6px}.b30-e{border:2px solid var(--line);border-radius:14px;padding:8px 12px;margin-bottom:6px;background:#fff}.b30-q{font-size:15px}.b30-ar{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:4px;font-weight:700}.b30-ko{color:#B4233F}.b30-ok{color:#1E7A48}.b30-h td,.b30-h th{padding:6px 4px}`; document.head.appendChild(css); })();
 
-const APP_VERSION='v47';
+/* ===== v48 : fin du calendrier de l'Avent, place à la galette des rois (28 décembre au 31 janvier) ===== */
+const GAL={from:'2026-12-28', to:'2027-01-31', parts:8};
+const GAL_FEVES=[{e:'👑',n:'La couronne de cristal',item:'couronne_cristal'},{e:'🐴',n:'Le petit cheval'},{e:'🩰',n:'Les chaussons de danse'},{e:'🦊',n:'Le renard'},{e:'⭐',n:'L’étoile d’or'},{e:'🧁',n:'Le cupcake'},{e:'🐱',n:'Le chaton'},{e:'🚀',n:'La fusée'},{e:'🧗',n:'La grimpeuse'},{e:'🌈',n:'L’arc-en-ciel'}];
+function galOn(){ const t=dkey(now()); return t>=GAL.from && t<=GAL.to; }
+function galParts(){ const by={}; Object.values(S.sessions||{}).forEach(s=>{ if(s && s.subject!=='labo' && s.date>=GAL.from && s.date<=GAL.to) by[s.date]=(by[s.date]||0)+1; });
+  let a=0; Object.entries(by).forEach(([d,n])=>{ a+=1; const g=parseKey(d).getDay(); if(g===0||g===6) a+=Math.min(1,n-1); }); return a; }
+function galData(){ const p=S.profile; return p.gal||(p.gal={feves:[]}); }
+function galSVG(n){ const R=70, c=80; let out=`<circle cx="${c}" cy="${c}" r="${R+6}" fill="#E7C07A"/>`;
+  for(let i=0;i<GAL.parts;i++){ const a0=(i/GAL.parts)*2*Math.PI-Math.PI/2, a1=((i+1)/GAL.parts)*2*Math.PI-Math.PI/2; const x0=c+R*Math.cos(a0), y0=c+R*Math.sin(a0), x1=c+R*Math.cos(a1), y1=c+R*Math.sin(a1);
+    out+=`<path d="M${c},${c} L${x0.toFixed(1)},${y0.toFixed(1)} A${R},${R} 0 0 1 ${x1.toFixed(1)},${y1.toFixed(1)} Z" fill="${i<n?'#F2B84B':'#FFF6E3'}" stroke="#B77B2A" stroke-width="2"/>`;
+    if(i<n){ const am=(a0+a1)/2; out+=`<path d="M${(c+R*0.35*Math.cos(am)).toFixed(1)},${(c+R*0.35*Math.sin(am)).toFixed(1)} L${(c+R*0.8*Math.cos(am)).toFixed(1)},${(c+R*0.8*Math.sin(am)).toFixed(1)}" stroke="#D9952F" stroke-width="3" stroke-linecap="round"/>`; } }
+  return `<svg viewBox="0 0 160 160" width="150" height="150" role="img" aria-label="Galette : ${n} parts sur ${GAL.parts}">${out}</svg>`; }
+function galPanel(){ if(!galOn()) return ''; const d=galData(); const tot=galParts(); const done=Math.floor(tot/GAL.parts); const cur=tot-done*GAL.parts; const ready=done>d.feves.length; const M=esc(S.profile.mascotName||'Myrtille');
+  return `<section class="panel gal-panel"><div class="gal-row"><div>${galSVG(ready?GAL.parts:cur)}</div><div style="flex:1;min-width:200px">
+    <h2>👑 La galette des rois de ${M}</h2><p class="sub">${ready?'Ta galette est complète : la fève t’attend !':`Chaque jour où tu fais ta séance, tu gagnes une part. Encore ${GAL.parts-cur} part${GAL.parts-cur>1?'s':''} pour trouver la fève !`}</p>
+    <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap">${ready?`<button class="cta gold" data-a="galopen">🔍 Trouver la fève</button>`:''}${d.feves.length?`<span class="pill">Mes fèves : ${d.feves.map(i=>GAL_FEVES[i%GAL_FEVES.length].e).join(' ')}</span>`:''}</div></div></div></section>`; }
+function galModal(){ const i=UI.galShow; if(i==null) return ''; const f=GAL_FEVES[i%GAL_FEVES.length];
+  return `<div class="adv-ov"><div class="card adv-reveal" style="text-align:center"><p class="stage-lbl">👑 Galette des rois</p><div style="font-size:90px;line-height:1.1">${f.e}</div><h2 style="font-size:28px">Tu as trouvé la fève : ${esc(f.n)} !</h2><p class="q-sub">${f.item?`${esc(S.profile.mascotName||'Myrtille')} porte maintenant la couronne : c’est toi la reine !`:'+5 étoiles et une nouvelle fève dans ta collection.'}</p><div class="row" style="justify-content:center;margin-top:12px"><button class="cta" data-a="galclose">Super !</button></div></div></div>`; }
+(()=>{ const css=document.createElement('style'); css.textContent=`.gal-panel{background:linear-gradient(120deg,#FFF3D6,#FFE7C2)}.gal-row{display:flex;gap:16px;align-items:center;flex-wrap:wrap}`; document.head.appendChild(css); })();
+const _advP31=advPanel; advPanel=function(){ if(dkey(now())>=GAL.from) return galPanel()+(UI.galShow!=null?galModal():''); return _advP31(); };
+const _dc31=dicteeClick; dicteeClick=function(a,v){
+  if(a==='galopen'){ const d=galData(); const done=Math.floor(galParts()/GAL.parts); if(done>d.feves.length){ const i=d.feves.length; d.feves.push(i); const f=GAL_FEVES[i%GAL_FEVES.length]; const p=S.profile;
+      if(f.item){ p.owned=[...new Set([...(p.owned||[]), f.item])]; p.equipped=p.equipped||{}; const it=MQ_OF[f.item]; if(it) p.equipped[it.slot]=f.item; } p.stars=(p.stars||0)+5; saveProfile(); UI.galShow=i; beep(true); try{ confetti(); }catch(e){} render(); } return true; }
+  if(a==='galclose'){ UI.galShow=null; render(); return true; }
+  return _dc31(a,v); };
+
+const APP_VERSION='v48';
 function dbg(kind, data){ try{ if(S.db && !TEST.on){ const doc={kind, ...data, at:new Date().toISOString(), ua:navigator.userAgent.slice(0,180), view:UI.view, play:!!UI.play, version:APP_VERSION}; writeChain=writeChain.then(()=>S.db.doc('debug/'+kind).set(doc)).catch(()=>{}); } }catch(e){} }
 function showFatal(err){ const msg=String(err&&err.message||err); const st=String(err&&err.stack||'').split('\n').slice(0,3).join(' | '); dbg('error',{msg, st}); let box=document.getElementById('fatal'); if(!box){ box=document.createElement('div'); box.id='fatal'; box.style.cssText='position:relative;margin:12px 16px;padding:14px;border-radius:14px;background:#FCE3E7;color:#8C1F33;font:14px/1.4 system-ui;border:2px solid #D6455D'; document.body.prepend(box); } box.textContent='Oups, un bug ('+APP_VERSION+') : '+msg+'. Fais une capture d’écran pour Claude.'; try{ window.scrollTo(0,0); }catch(e){} }
 window.addEventListener('error', e=>showFatal(e.error||e.message));
