@@ -4483,9 +4483,9 @@ async function lpGen(id){ const x=LP.inbox.find(y=>y.id===id); if(!x||(LPG[id]&&
 const _dcLP29=dicteeClick; dicteeClick=function(a,v){ if(a==='lpgen'){ lpGen(v); return true; } return _dcLP29(a,v); };
 
 /* ===== v47 : bilan du jour pour les parents (note /20, temps, erreurs détaillées, historique) ===== */
-function e30Log(skill, ok, q, given, right, ms){ const s=P(); if(!s) return; s.ans=s.ans||[]; s.ans.push(ms||0); if(ok) return; s.errs=s.errs||[];
+function e30Log(skill, ok, q, given, right, ms, expl){ const s=P(); if(!s) return; s.ans=s.ans||[]; s.ans.push(ms||0); if(ok) return; s.errs=s.errs||[];
   const T=x=>stripTags(String(x==null?'':x)).replace(/\s+/g,' ').trim().slice(0,160);
-  s.errs.push({k:skill, q:T(q), a:T(given), r:T(right)}); }
+  s.errs.push({k:skill, q:T(q), a:T(given), r:T(right), x:T(expl||'').slice(0,200)}); }
 const _rp30=renderPlay; renderPlay=function(){ try{ const st=UI.play&&curStep(); if(st && !st._t0) st._t0=Date.now(); }catch(e){} return _rp30.apply(this,arguments); };
 const _as30=answerStep; answerStep=function(ok, choice){ const step=curStep(); const was=step&&step.answered; _as30(ok, choice);
   try{ if(step && !was && step.answered && step.q){ const q=step.q; let given=choice, right=q.answer;
@@ -4495,7 +4495,7 @@ const _as30=answerStep; answerStep=function(ok, choice){ const step=curStep(); c
     else if(typeof choice==='number' && Array.isArray(q.opts)) given=q.opts[choice];
     if(right==null && Array.isArray(q.answers) && Array.isArray(q.opts)) right=q.answers.map(i=>q.opts[i]).join(', ');
     if(right==null) right=q.explain||'';
-    e30Log(q.skill, ok, qt, given, right, Date.now()-(step._t0||Date.now())); } }catch(e){} };
+    e30Log(q.skill, ok, qt, given, right, Date.now()-(step._t0||Date.now()), q.explain); } }catch(e){} };
 const _da30=dAnswer; dAnswer=function(step){ const was=step.answered; _da30(step); try{ if(!was && step.answered) e30Log('o_mots', step.ok, 'Mot de la semaine : '+step.word, step.typed, step.word, Date.now()-(step._t0||Date.now())); }catch(e){} };
 const _fs30=finishSession; finishSession=function(){ const s=P(); const had=!!(s&&s.finished); const before=new Set(Object.keys(S.sessions||{})); const f=_fs30.apply(this,arguments);
   try{ if(!had && s){ const id=Object.keys(S.sessions).find(k=>!before.has(k)); if(id){ const x=S.sessions[id]; x.errs=(s.errs||[]).slice(0,60); const a=(s.ans||[]).filter(v=>v>0).sort((p,q)=>p-q); x.medSec=a.length?Math.round(a[Math.floor(a.length/2)]/1000):null; saveSession(id); } } }catch(e){} return f; };
@@ -4549,7 +4549,53 @@ const _dc31=dicteeClick; dicteeClick=function(a,v){
   if(a==='galclose'){ UI.galShow=null; render(); return true; }
   return _dc31(a,v); };
 
-const APP_VERSION='v48';
+/* ===== v49 : 4 portes (Ma mission, Mes forces, Mes leçons, Trésors), « Mes forces » pour Élise avec ses résultats et ses erreurs du jour ===== */
+tabBar=function(){ const items=[['home','🌙','Ma mission'],['forces','💪','Mes forces'],['classeur','📚','Mes leçons'],['rewards','🎁','Trésors']];
+  const cur=UI.view==='home'?'home':(['forces','classeur','rewards'].includes(UI.view)?UI.view:(['marche','rubik','defi','labo','atelier'].includes(UI.view)?'rewards':(['maths','francais','lecture','anglais','dictee'].includes(UI.view)?'forces':'')));
+  return `<nav class="tabs tabs4" aria-label="Sections"><div class="tabs-in">${items.map(([v,e,l])=>`<button class="tab" data-a="go" data-v="${v}" ${cur===v?'aria-current="page"':''}><span class="t4e">${e}</span><span>${l}</span></button>`).join('')}</div></nav>`; };
+/* ---- Mes forces ---- */
+const F32_SUBJ=[['maths','🔢'],['francais','📖'],['lecture','📚'],['anglais','🇬🇧']];
+function f32Chip(id){ const st=status(id); const sk=ALL_SKILLS[id]; if(!sk) return ''; const lab={good:'💪',mid:'🙂',work:'🏋️',none:'✨'}[st]; return `<span class="f32c ${st}">${lab} ${esc(sk.name)}</span>`; }
+function f32Today(){ const t=dkey(now()); const d=b30Day(t); const N=esc(S.profile.childName||'Élise');
+  if(!d.n) return `<section class="panel f32-today"><h2>📅 Ma journée</h2><p class="sub">Tu n’as pas encore fait ta mission aujourd’hui. Quand tu l’auras faite, tu verras ici tes résultats et tes erreurs à comprendre.</p><div style="margin-top:10px"><button class="cta gold" data-a="go" data-v="home">🌙 Faire ma mission</button></div></section>`;
+  const errs=[].concat(...d.ss.map(s=>s.errs||[])); const pct=Math.round(100*d.ok/d.n); const stars=pct>=90?3:(pct>=70?2:1);
+  const msg=pct>=90?'Incroyable, presque tout juste !':(pct>=70?'Bien joué ! Regarde tes erreurs pour faire encore mieux.':'Il y a des choses à revoir : c’est en comprenant ses erreurs qu’on progresse !');
+  return `<section class="panel f32-today"><div class="row between" style="flex-wrap:wrap;gap:8px"><h2>📅 Ma journée</h2><span class="f32-stars">${'⭐'.repeat(stars)}${'☆'.repeat(3-stars)}</span></div>
+    <div class="f32-score"><b>${d.ok}</b> bonnes réponses sur <b>${d.n}</b> · ${Math.round(d.sec/60)} min de travail</div><p class="q-sub">${msg}</p>
+    ${errs.length?`<h3 class="f32-h3">🔍 Mes erreurs à comprendre (${errs.length})</h3><div class="f32-errs">${errs.slice(0,30).map(e=>`<div class="f32-e"><div class="f32-q">${esc(e.q)}</div><div class="f32-ar"><span class="ko">✗ J’ai répondu : ${esc(e.a||'(rien)')}</span><span class="ok">✓ La bonne réponse : ${esc(e.r)}</span></div>${e.x&&e.x!==e.r?`<div class="f32-x">💡 ${esc(e.x)}</div>`:''}</div>`).join('')}</div>
+      <div class="row" style="margin-top:12px"><button class="cta gold" data-a="f32redo">🔁 Je refais mes erreurs</button></div>`:(d.ss.some(s=>s.errs)?'<p class="q-sub">Aucune erreur aujourd’hui. Bravo ! 🎉</p>':'')}</section>`; }
+function f32Lessons(){ const L=rfLessons().filter(l=>l.rev && l.id!=='boutique'); if(!L.length) return ''; const t=dkey(now());
+  return `<section class="panel"><h2>📚 Mes leçons à apprendre</h2><div class="f32-ls">${L.map(l=>{ const h=((S.profile.lfocus||{})[l.id]||[]); const last=h.length?h[h.length-1]:null; const p=last&&last.n?Math.round(100*last.ok/last.n):null; const st=l.acquis?'good':(p==null?'none':(p>=80?'good':(p>=60?'mid':'work')));
+    return `<div class="f32-l ${st}"><div><b>${esc(l.title)}</b><p class="note">${l.acquis?'✅ Acquise !':(p==null?'Pas encore révisée':`Dernière révision : ${p} %`)}${l.interro&&l.interro>=t?` · ⭐ interro ${lsInterroLbl(l).replace('⭐ Interro ','')}`:''}</p></div>${LG.byId[l.id]?`<button class="cta small" data-a="lgplay" data-v="${l.id}">M’entraîner</button>`:''}</div>`; }).join('')}</div></section>`; }
+function f32Map(){ return `<section class="panel"><h2>💪 Mes forces et mes points à travailler</h2><p class="sub">💪 point fort · 🙂 en progrès · 🏋️ à travailler · ✨ à découvrir</p>
+   ${F32_SUBJ.map(([s,e])=>{ const ids=scopeList(s).filter(k=>ALL_SKILLS[k]); const ord={work:0,mid:1,none:2,good:3}; ids.sort((a,b)=>ord[status(a)]-ord[status(b)]); const nW=ids.filter(k=>status(k)==='work').length;
+     return `<div class="f32-sub"><div class="row between" style="flex-wrap:wrap;gap:8px"><b class="f32-sn">${e} ${esc(SUBJECTS[s].name)}</b><button class="cta small ${nW?'gold':'ghost'}" data-a="start" data-v="${s}">M’entraîner${nW?` (${nW} à travailler)`:''}</button></div><div class="f32-chips">${ids.map(f32Chip).join('')}</div></div>`; }).join('')}
+   ${hasWords()?`<div class="f32-sub"><div class="row between" style="flex-wrap:wrap;gap:8px"><b class="f32-sn">✏️ Mes mots de la semaine</b><button class="cta small ghost" data-a="dictee">Ma dictée</button></div><p class="note">${WORDS.words.filter(acquired).length} mots acquis sur ${WORDS.words.length}</p><div class="f32-chips">${WORDS.words.map(w=>`<span class="f32c ${acquired(w)?'good':(wOf(w).n?(wOf(w).streak?'mid':'work'):'none')}">${esc(w)}</span>`).join('')}</div></div>`:''}</section>`; }
+function forcesView(){ return f32Today()+f32Lessons()+f32Map(); }
+/* rejouer ses erreurs du jour */
+function f32Redo(){ const t=dkey(now()); const errs=[].concat(...Object.values(S.sessions||{}).filter(s=>s&&s.date===t).map(s=>s.errs||[])); if(!errs.length) return;
+  const seen=new Set(); const E=errs.filter(e=>{ const k=e.q+'|'+e.r; if(seen.has(k)) return false; seen.add(k); return true; }).slice(0,15);
+  const steps=E.map(e=>{ const sk=ALL_SKILLS[e.k]?e.k:'o_mots'; const others=E.filter(o=>o.k===e.k && o.r!==e.r).map(o=>o.r); const wr=uniq([e.a, ...others].filter(x=>x && x!==e.r)).slice(0,3);
+    const q=mcq(e.k==='o_mots'?`Comment s’écrit ce mot ? (${esc(e.q.replace('Mot de la semaine : ',''))})`:esc(e.q), e.r, wr.length?wr:[e.r+' ?'], {skill:sk, explain:e.x||('La bonne réponse : '+e.r), kindLbl:'Je refais mes erreurs'}); return {stage:'notion', skill:sk, q}; });
+  UI.play={subject:'erreurs', weekend:false, plannedDate:null, skill:null, story:null, steps:[{stage:'lesson', lessonObj:L('🔁 Je refais mes erreurs',['Ce sont les questions que tu as ratées aujourd’hui.','Prends ton temps et souviens-toi de la bonne réponse !'])}, ...steps, {stage:'reward'}], idx:0, res:{}, lvlUps:[], startedAt:Date.now(), game:null, bonus:false, focusIds:[]};
+  renderPlay(); window.scrollTo(0,0); }
+const _subj32=subjName; subjName=function(s){ return s==='erreurs'?'Je refais mes erreurs':_subj32(s); };
+const _sv32=subjectView; subjectView=function(v){ if(v==='forces') return forcesView(); return _sv32(v); };
+/* Trésors : accès aux jeux (Labo, Rubik, marché) */
+const _rv32=rewardsView; rewardsView=function(){ return `<section class="panel"><h2>🎁 Mes jeux et mes trésors</h2><div class="f32-games">
+   <button class="f32-g" data-a="labo">🧪<span>Le Labo</span></button><button class="f32-g" data-a="go" data-v="rubik">🧩<span>Rubik’s Cube</span></button><button class="f32-g" data-a="go" data-v="marche">🛍️<span>Le marché</span></button><button class="f32-g" data-a="bout">💶<span>La boutique</span></button></div></section>`+_rv32(); };
+/* version Claude : rappeler que la vraie appli est sur l'iPad */
+function f32Old(){ return window.__sb?'':`<section class="panel" style="background:#FFF3D6;border:2px solid #F5C66B"><b>ℹ️ Cette version dans Claude n’est plus celle d’Élise.</b><p class="sub" style="margin-top:4px">Élise travaille sur l’iPad : ses résultats, ses erreurs et le bilan du jour sont dans l’appli de l’iPad (romanfarcy-stack.github.io/trankil-sacile).</p></section>`; }
+const _hv32=homeView; homeView=function(){ return f32Old()+_hv32(); };
+const _pv32=parentView; parentView=function(){ const h=_pv32(); return window.__sb?h:h.replace('<div class="parent-tabs"', f32Old()+'<div class="parent-tabs"'); };
+(()=>{ const css=document.createElement('style'); css.textContent=`.tabs4 .tabs-in{grid-template-columns:repeat(4,1fr)}.tabs4 .tab{gap:2px}.t4e{font-size:24px;line-height:1}
+.f32-score{font-size:20px;margin:6px 0}.f32-stars{font-size:26px}.f32-h3{margin:14px 0 6px;font-size:19px}.f32-e{border:2px solid var(--line);border-radius:14px;padding:8px 12px;margin-bottom:8px;background:#fff;overflow-wrap:anywhere}.f32-q{font-size:16px}.f32-ar{display:flex;flex-direction:column;gap:2px;margin-top:4px;font-weight:700}.f32-ar .ko{color:#B4233F}.f32-ar .ok{color:#1E7A48}.f32-x{margin-top:4px;font-size:14px;color:var(--ink-2)}
+.f32-sub{border-top:2px solid var(--line);padding-top:10px;margin-top:12px}.f32-sn{font-size:18px}.f32-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.f32c{border-radius:999px;padding:5px 10px;font-size:14px;font-weight:600;background:#F1EEF8}.f32c.good{background:#DDF5E7;color:#1E7A48}.f32c.mid{background:#FFF1CC;color:#8A5A00}.f32c.work{background:#FFE1E6;color:#B4233F}
+.f32-ls{display:flex;flex-direction:column;gap:8px;margin-top:8px}.f32-l{display:flex;justify-content:space-between;align-items:center;gap:10px;border-radius:14px;padding:10px 12px;background:#F6F3FC;flex-wrap:wrap}.f32-l.good{background:#E9F8EF}.f32-l.work{background:#FFECEF}.f32-l.mid{background:#FFF6DD}
+.f32-games{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin-top:10px}.f32-g{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:34px;padding:14px 8px;border-radius:18px;border:2px solid var(--line);background:#fff;font-family:inherit}.f32-g span{font-size:15px;font-weight:700}`; document.head.appendChild(css); })();
+const _dc32=dicteeClick; dicteeClick=function(a,v){ if(a==='f32redo'){ f32Redo(); return true; } return _dc32(a,v); };
+
+const APP_VERSION='v49';
 function dbg(kind, data){ try{ if(S.db && !TEST.on){ const doc={kind, ...data, at:new Date().toISOString(), ua:navigator.userAgent.slice(0,180), view:UI.view, play:!!UI.play, version:APP_VERSION}; writeChain=writeChain.then(()=>S.db.doc('debug/'+kind).set(doc)).catch(()=>{}); } }catch(e){} }
 function showFatal(err){ const msg=String(err&&err.message||err); const st=String(err&&err.stack||'').split('\n').slice(0,3).join(' | '); dbg('error',{msg, st}); let box=document.getElementById('fatal'); if(!box){ box=document.createElement('div'); box.id='fatal'; box.style.cssText='position:relative;margin:12px 16px;padding:14px;border-radius:14px;background:#FCE3E7;color:#8C1F33;font:14px/1.4 system-ui;border:2px solid #D6455D'; document.body.prepend(box); } box.textContent='Oups, un bug ('+APP_VERSION+') : '+msg+'. Fais une capture d’écran pour Claude.'; try{ window.scrollTo(0,0); }catch(e){} }
 window.addEventListener('error', e=>showFatal(e.error||e.message));
