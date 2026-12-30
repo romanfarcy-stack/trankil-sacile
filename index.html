@@ -4595,7 +4595,49 @@ const _pv32=parentView; parentView=function(){ const h=_pv32(); return window.__
 .f32-games{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin-top:10px}.f32-g{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:34px;padding:14px 8px;border-radius:18px;border:2px solid var(--line);background:#fff;font-family:inherit}.f32-g span{font-size:15px;font-weight:700}`; document.head.appendChild(css); })();
 const _dc32=dicteeClick; dicteeClick=function(a,v){ if(a==='f32redo'){ f32Redo(); return true; } return _dc32(a,v); };
 
-const APP_VERSION='v49';
+/* ===== v50 : bouton « Signaler un problème » sur chaque question + pourcentage de réussite ===== */
+const REP={list:[]};
+async function repLoad(){ try{ if(!S.db) return; const q=await S.db.collection('reports').get(); REP.list=q.docs.map(d=>({...d.data(), id:d.id})).sort((a,b)=>(b.at||0)-(a.at||0)); }catch(e){} }
+(async()=>{ for(let k=0;k<40&&!S.db;k++) await new Promise(r=>setTimeout(r,250)); repLoad(); })();
+function repIsQ(st){ return st && (st.stage==='dword' || (['warmup','notion'].includes(st.stage) && st.q)); }
+const _rp33=renderPlay; renderPlay=function(){ const r=_rp33.apply(this,arguments); try{ const st=UI.play&&curStep(); const pl=$layer.querySelector('.play');
+    if(pl && repIsQ(st) && !st.void && !pl.querySelector('.rep-bar')){ const d=document.createElement('div'); d.className='rep-bar'; d.innerHTML='<button class="rep-btn" data-a="repopen">🚩 Un problème avec cette question ?</button>'; pl.appendChild(d); }
+    if(UI.rep && pl){ const o=document.createElement('div'); o.innerHTML=repModal(); pl.appendChild(o.firstElementChild); } }catch(e){} return r; };
+function repModal(){ const st=curStep(); const isW=st&&st.stage==='dword'; const u=UI.rep;
+  if(u.fix) return `<div class="adv-ov"><div class="card" style="max-width:460px;width:100%"><h2>✏️ Corriger le mot de la liste</h2><p class="sub">Écris le mot exactement comme il doit être appris. Il sera corrigé dans la liste de la semaine.</p>
+    <input id="rep-word" class="dict-in" value="${esc(st.word)}" autocomplete="off" autocapitalize="off" spellcheck="false" style="font-size:22px;margin-top:10px;width:100%">
+    <div class="row" style="margin-top:12px;gap:8px;flex-wrap:wrap"><button class="cta gold" data-a="repfix">Corriger</button><button class="cta small ghost" data-a="repclose">Annuler</button></div></div></div>`;
+  const opts=isW?[['son','🔊 On ne comprend pas le mot prononcé'],['mot','✏️ Le mot de la liste est mal écrit'],['autre','🤔 Autre problème']]:[['enonce','📝 Il y a une erreur dans la question ou la réponse'],['son','🔊 La voix ne se comprend pas'],['autre','🤔 Autre problème']];
+  return `<div class="adv-ov"><div class="card" style="max-width:460px;width:100%"><h2>🚩 Signaler un problème</h2><p class="sub">Cette question ne comptera pas, et papa ou maman verra le signalement.</p>
+    <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px">${opts.map(([k,l])=>`<button class="opt" data-a="repsend" data-v="${k}" style="text-align:left;font-size:17px">${l}</button>`).join('')}</div>
+    <div class="row" style="margin-top:12px"><button class="cta small ghost" data-a="repclose">Annuler</button></div></div></div>`; }
+function repVoid(st){ const s=P(); if(!s||!st) return; const sk=st.stage==='dword'?'o_mots':(st.q&&st.q.skill);
+  if(st.answered && sk && s.res[sk]){ s.res[sk].n=Math.max(0,s.res[sk].n-1); if(st.ok) s.res[sk].ok=Math.max(0,s.res[sk].ok-1); if(!st.ok && s.errs && s.errs.length) s.errs.pop(); }
+  if(st.stage==='dword'){ s.steps=s.steps.filter((x,i)=>!(i>s.idx && x.retry && x.word===st.word)); if(st.answered && !st.ok){ const w=wOf(st.word); if(w.n) w.n--; if(w.errs) w.errs.shift(); } }
+  st.void=true; st.answered=true; }
+async function repSend(kind, extra){ const st=curStep(); const s=P(); const q=st.q||{};
+  const doc={at:Date.now(), date:dkey(now()), kind, stage:st.stage, skill:st.stage==='dword'?'o_mots':(q.skill||''), question:stripTags(String(q.text||(st.word?'Mot de la semaine':''))).slice(0,240), answer:String(q.answer??q.target??st.word??'').slice(0,120), typed:String(st.typed??st.choice??'').slice(0,120), word:st.word||'', subject:s.subject, version:APP_VERSION, ...(extra||{})};
+  const id='r'+Date.now().toString(36); REP.list.unshift({...doc, id}); try{ if(S.db) await S.db.doc('reports/'+id).set(doc); }catch(e){} }
+function repNext(){ UI.rep=null; const s=P(); if(s.steps[s.idx+1] && s.steps[s.idx+1].stage==='reward' && s.subject==='dictee') dictFinish(s); nextStep(); try{ dSayCur(); }catch(e){} }
+const _dc33=dicteeClick; dicteeClick=function(a,v){
+  if(a==='repopen'){ UI.rep={}; renderPlay(); return true; }
+  if(a==='repclose'){ UI.rep=null; renderPlay(); return true; }
+  if(a==='repsend'){ const st=curStep(); if(v==='mot'){ UI.rep={fix:true}; renderPlay(); return true; } repSend(v); repVoid(st); toast('Merci ! Cette question ne compte pas.'); repNext(); return true; }
+  if(a==='repfix'){ const st=curStep(); const el=document.getElementById('rep-word'); const nw=String(el&&el.value||'').trim(); const old=st.word;
+    if(nw && nw!==old && hasWords()){ const i=WORDS.words.indexOf(old); if(i>=0) WORDS.words[i]=nw; (WORDS.sentences||[]).forEach(x=>{ if(Array.isArray(x.words)) x.words=x.words.map(w=>w===old?nw:w); }); saveWords();
+      const ws=wstats(); if(ws.w[old]){ ws.w[nw]=ws.w[old]; delete ws.w[old]; } saveProfile(); P().steps.forEach(x=>{ if(x.stage==='dword' && x.word===old) x.word=nw; }); }
+    repSend('mot', {fixed:nw}); const s=P(); const st2=curStep(); if(st2.answered){ repVoid(st2); toast('Mot corrigé ! Cette réponse ne compte pas.'); repNext(); } else { UI.rep=null; toast('Mot corrigé !'); renderPlay(); try{ dSayCur(); }catch(e){} } return true; }
+  return _dc33(a,v); };
+(()=>{ const css=document.createElement('style'); css.textContent=`.rep-bar{display:flex;justify-content:center;padding:6px 12px 14px}.rep-btn{background:none;border:0;color:var(--ink-3);font:inherit;font-size:14px;text-decoration:underline;cursor:pointer;padding:8px}`; document.head.appendChild(css); })();
+/* ---- signalements visibles côté parent ---- */
+const _ptd33=pToday; pToday=function(){ const h=_ptd33().replace(/(\d+) bonnes réponses sur (\d+)/, (m,a,b)=>`${m} (${Math.round(100*a/b)} %)`); const L=REP.list.slice(0,12); if(!L.length) return h; const lab={enonce:'Erreur dans la question',son:'Voix incompréhensible',mot:'Mot mal écrit',autre:'Autre'};
+  return h+`<section class="panel"><h2>🚩 Signalements</h2><p class="sub">Les questions signalées ne comptent pas dans la note. Claude les relit pour corriger l’appli.</p>${L.map(r=>`<div class="b30-e"><div class="b30-q"><b>${esc(lab[r.kind]||r.kind)}</b> · ${esc(r.date||'')} · ${esc(r.question||'')}</div><div class="note">${r.word?`Mot : ${esc(r.word)}${r.fixed?` → corrigé en « ${esc(r.fixed)} »`:''}`:`Réponse attendue : ${esc(r.answer||'')}${r.typed?` · elle a répondu : ${esc(r.typed)}`:''}`}</div></div>`).join('')}</section>`; };
+/* ---- pourcentage à côté des étoiles ---- */
+const _rr33=renderReward; renderReward=function(){ let h=_rr33(); try{ const s=P(); let ok=0,n=0; Object.values(s.res||{}).forEach(v=>{ ok+=v.ok; n+=v.n; }); if(n){ const pill=`<p class="pill" style="font-size:20px;margin:10px auto 0;white-space:nowrap"><b style="margin-right:6px">${Math.round(100*ok/n)} %</b> de réussite</p>`;
+    const i=h.indexOf('<span style="width:54px;height:54px;color:var(--gold)">'); if(i>=0){ const j=h.indexOf('</div>',i); h=h.slice(0,j+6)+pill+h.slice(j+6); } else h=pill+h; } }catch(e){} return h; };
+const _f32t=f32Today; f32Today=function(){ return _f32t().replace(/(<div class="f32-score"><b>(\d+)<\/b> bonnes réponses sur <b>(\d+)<\/b>)/, (m,a,ok,n)=>`${a} · <b>${Math.round(100*ok/n)} %</b>`); };
+
+const APP_VERSION='v50';
 function dbg(kind, data){ try{ if(S.db && !TEST.on){ const doc={kind, ...data, at:new Date().toISOString(), ua:navigator.userAgent.slice(0,180), view:UI.view, play:!!UI.play, version:APP_VERSION}; writeChain=writeChain.then(()=>S.db.doc('debug/'+kind).set(doc)).catch(()=>{}); } }catch(e){} }
 function showFatal(err){ const msg=String(err&&err.message||err); const st=String(err&&err.stack||'').split('\n').slice(0,3).join(' | '); dbg('error',{msg, st}); let box=document.getElementById('fatal'); if(!box){ box=document.createElement('div'); box.id='fatal'; box.style.cssText='position:relative;margin:12px 16px;padding:14px;border-radius:14px;background:#FCE3E7;color:#8C1F33;font:14px/1.4 system-ui;border:2px solid #D6455D'; document.body.prepend(box); } box.textContent='Oups, un bug ('+APP_VERSION+') : '+msg+'. Fais une capture d’écran pour Claude.'; try{ window.scrollTo(0,0); }catch(e){} }
 window.addEventListener('error', e=>showFatal(e.error||e.message));
