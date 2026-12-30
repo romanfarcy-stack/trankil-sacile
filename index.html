@@ -2244,7 +2244,7 @@ async function initCloud(){
     if(wiped){ S.profile={...defaultProfile()}; }
     Object.keys(localS).forEach(id=>{ if(!cloudS[id]){ cloudS[id]=localS[id]; queueWrite('sessions/'+id, localS[id]); } });
     S.sessions=cloudS;
-    if(p.exists){ const cp=JSON.parse(JSON.stringify(p.data())); if(!wiped && (S.profile.updatedAt||0) > (cp.updatedAt||0) && S.profile.onboarded) queueWrite('app/profile', S.profile); else S.profile={...defaultProfile(), ...cp}; }
+    if(p.exists){ const cp=JSON.parse(JSON.stringify(p.data())); if(!wiped && S.profile.onboarded && typeof profMerge==='function'){ const mg=profMerge(S.profile, cp); S.profile={...defaultProfile(), ...mg}; if(JSON.stringify(mg)!==JSON.stringify(cp)) queueWrite('app/profile', S.profile); } else if(!wiped && (S.profile.updatedAt||0) > (cp.updatedAt||0) && S.profile.onboarded) queueWrite('app/profile', S.profile); else S.profile={...defaultProfile(), ...cp}; }
     else if(S.profile.onboarded) queueWrite('app/profile', S.profile);
     saveLocal();
     S.mode='cloud';
@@ -4637,7 +4637,30 @@ const _rr33=renderReward; renderReward=function(){ let h=_rr33(); try{ const s=P
     const i=h.indexOf('<span style="width:54px;height:54px;color:var(--gold)">'); if(i>=0){ const j=h.indexOf('</div>',i); h=h.slice(0,j+6)+pill+h.slice(j+6); } else h=pill+h; } }catch(e){} return h; };
 const _f32t=f32Today; f32Today=function(){ return _f32t().replace(/(<div class="f32-score"><b>(\d+)<\/b> bonnes réponses sur <b>(\d+)<\/b>)/, (m,a,ok,n)=>`${a} · <b>${Math.round(100*ok/n)} %</b>`); };
 
-const APP_VERSION='v50';
+/* ===== v51 : jours de vacances calculés depuis les séances (plus de perte entre appareils) + fusion du profil entre appareils ===== */
+function vacQualDays(){ const by={}, vac={}; Object.values(S.sessions||{}).forEach(s=>{ if(!s||!s.date||s.date<VAC.from||s.date>VAC.to||s.subject==='labo') return; by[s.date]=(by[s.date]||0)+(s.durationSec||0); if(s.subject==='vacances') vac[s.date]=true; });
+  const keep=((S.profile.vac||{}).days||[]).filter(d=>d>=VAC.from&&d<=VAC.to);
+  return uniq([...keep, ...Object.keys(by).filter(d=>vac[d]||by[d]>=15*60)]).sort().slice(0,VAC.n); }
+vacState=function(){ const days=vacQualDays(); const friends=VAC_FRIENDS.slice(0,days.length).map(f=>f.id); const p=S.profile; if(!p.vac||(p.vac.days||[]).join()!==days.join()) p.vac={days:[...days], friends:[...friends]}; return {days, friends}; };
+const _fs34=finishSession; finishSession=function(){ const s=P(); const had=!!(s&&s.finished); const t=dkey(now()); const before=vacOn()?vacQualDays().includes(t):true; const f=_fs34.apply(this,arguments);
+  try{ if(!had && s && !TEST.on && vacOn() && !before){ const days=vacQualDays(); if(days.includes(t)){ const fr=VAC_FRIENDS[days.indexOf(t)]; if(fr) s.vacFriend=fr.id; S.profile.vac={days:[...days], friends:VAC_FRIENDS.slice(0,days.length).map(x=>x.id)}; saveProfile(); } } }catch(e){} return f; };
+const _rr34=renderReward; renderReward=function(){ const h=_rr34(); const s=P(); if(!s||s.subject==='vacances'||!s.vacFriend) return h; const fr=VAC_FRIENDS.find(x=>x.id===s.vacFriend); if(!fr) return h;
+  return h+`<div class="panel" style="text-align:center;background:#FFF3D6;margin-top:12px"><p class="stage-lbl">🎄 Ta journée de vacances est validée !</p><h2>Nouvel ami : ${esc(fr.name||fr.id)}</h2><p class="q-sub">Tu as assez travaillé aujourd’hui : il rejoint ta collection des vacances.</p></div>`; };
+/* ---- fusion du profil quand deux appareils ont chacun leur version ---- */
+const PM_MAX=new Set(['stars','spent','puzzlesDone','chests','starsTotal']);
+function pmArr(a,b){ if(!Array.isArray(b)) return a; if(!Array.isArray(a)) return b; const prim=x=>x===null||typeof x!=='object'; if(a.every(prim)&&b.every(prim)) return uniq([...a,...b]); return a.length>=b.length?a:b; }
+function pmObj(a,b,key){ if(a==null) return b; if(b==null) return a;
+  if(Array.isArray(a)||Array.isArray(b)) return pmArr(a,b);
+  if(typeof a==='number'&&typeof b==='number') return PM_MAX.has(key)?Math.max(a,b):a;
+  if(typeof a!=='object'||typeof b!=='object') return a;
+  if(key==='skills'||key==='acts'){ const o={...b,...a}; Object.keys(b).forEach(k=>{ if(a[k]&&b[k]&&(b[k].n||0)>(a[k].n||0)) o[k]=b[k]; }); return o; }
+  if(key==='w'){ const o={...b,...a}; Object.keys(b).forEach(k=>{ if(a[k]&&b[k]&&(b[k].n||0)>(a[k].n||0)) o[k]=b[k]; }); return o; }
+  const o={}; new Set([...Object.keys(a),...Object.keys(b)]).forEach(k=>{ o[k]=(k in a)?pmObj(a[k],b[k],k):b[k]; }); return o; }
+function profMerge(local, cloud){ const lN=(local.updatedAt||0)>=(cloud.updatedAt||0); const A=lN?local:cloud, B=lN?cloud:local; const m=pmObj(JSON.parse(JSON.stringify(A)), JSON.parse(JSON.stringify(B)), '');
+  if(A.wstats&&B.wstats&&A.wstats.at!==B.wstats.at) m.wstats=(A.wstats.at||0)>=(B.wstats.at||0)?A.wstats:B.wstats;
+  m.updatedAt=Math.max(local.updatedAt||0, cloud.updatedAt||0); return m; }
+
+const APP_VERSION='v51';
 function dbg(kind, data){ try{ if(S.db && !TEST.on){ const doc={kind, ...data, at:new Date().toISOString(), ua:navigator.userAgent.slice(0,180), view:UI.view, play:!!UI.play, version:APP_VERSION}; writeChain=writeChain.then(()=>S.db.doc('debug/'+kind).set(doc)).catch(()=>{}); } }catch(e){} }
 function showFatal(err){ const msg=String(err&&err.message||err); const st=String(err&&err.stack||'').split('\n').slice(0,3).join(' | '); dbg('error',{msg, st}); let box=document.getElementById('fatal'); if(!box){ box=document.createElement('div'); box.id='fatal'; box.style.cssText='position:relative;margin:12px 16px;padding:14px;border-radius:14px;background:#FCE3E7;color:#8C1F33;font:14px/1.4 system-ui;border:2px solid #D6455D'; document.body.prepend(box); } box.textContent='Oups, un bug ('+APP_VERSION+') : '+msg+'. Fais une capture d’écran pour Claude.'; try{ window.scrollTo(0,0); }catch(e){} }
 window.addEventListener('error', e=>showFatal(e.error||e.message));
